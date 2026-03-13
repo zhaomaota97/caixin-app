@@ -31,7 +31,16 @@ yarn-error.*
 *.pem
 
 # local env files
+.env
+.env.local
 .env*.local
+
+# Editor
+.vscode/
+.idea/
+
+# Logs
+*.log
 
 # typescript
 *.tsbuildinfo
@@ -39,3 +48,6 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# React Native dev cache
+com.facebook.react.devsupport.*

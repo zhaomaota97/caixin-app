@@ -1,0 +1,661 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>财新周刊</title>
+    <!-- 使用前请通过 HTTP 服务器访问：npx http-server . -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>tailwind.config = { theme: { extend: { colors: { brand: '#d32f2f' } } } }</script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+    <style>
+        body, button { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
+        /* ── 主题色变量 ── */
+        :root { --brand: #d32f2f; --brand-light: #ffebee; --brand-dark: #b71c1c; }
+        body.theme-blue { --brand: #34304c; --brand-light: #eeecf4; --brand-dark: #231f3a; }
+
+        .article-content p  { margin-bottom: 1.25rem; text-indent: 2em; font-size: 1rem; line-height: 1.9; text-align: justify; }
+        .article-content h2 { font-size: 1.375rem; font-weight: 700; margin: 2.5rem 0 1.125rem; padding-left: .75rem; border-left: 4px solid var(--brand); color: #1a1a1a; }
+        .article-content a  { color: var(--brand); }
+        .article-content a:hover { text-decoration: underline; }
+        /* end_ico 紧跟正文行内 */
+        .article-content a.end_ico { display: inline; vertical-align: middle; margin-left: 2px; }
+        .article-content a.end_ico img { display: inline; width: 14px; height: 14px; vertical-align: middle; position: relative; top: -4px;left:4px; }
+        .image-caption p    { text-indent: 0 !important; margin: 0 !important; font-size: .8125rem !important; }
+        .issue-active       { background: var(--brand-light) !important; border-left: 3px solid var(--brand); padding-left: 9px !important; }
+        /* header 动态背景色 */
+        #appHeader { background: var(--brand); }
+        /* 搜索框 */
+        #searchInput { transition: width .25s ease, background .2s; }
+        #searchInput:focus { width: 260px !important; }
+        .search-hit em { font-style: normal; background: #fff3cd; border-radius: 2px; padding: 0 1px; }
+        /* 图片骨架屏 */
+        .img-skeleton {
+            position: relative;
+            width: 100%;
+            background: #e9ecef;
+            overflow: hidden;
+        }
+        .img-skeleton::before {
+            content: '';
+            display: block;
+            /* 默认 16:9 占位，实际由 JS 读取图片自然尺寸后更新 */
+            padding-top: 56.25%;
+        }
+        .img-skeleton.loaded::before { padding-top: 0; }
+        @keyframes shimmer {
+            0%   { transform: translateX(-100%); }
+            100% { transform: translateX(100%); }
+        }
+        .img-skeleton:not(.loaded)::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(90deg, transparent 0%, rgba(255,255,255,.55) 50%, transparent 100%);
+            animation: shimmer 1.4s infinite;
+        }
+        .img-skeleton img {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            opacity: 0;
+            transition: opacity .4s;
+        }
+        .img-skeleton.loaded img {
+            position: static;
+            height: auto;
+            opacity: 1;
+        }
+        /* 悉停为主题色 */
+        .hover-brand:hover { background: var(--brand-light) !important; }
+        .hover-brand-border:hover { border-color: var(--brand) !important; }
+        /* 主题切换按鈕 */
+        #themeSwitcher { font-size: 11px; letter-spacing: .5px; cursor: pointer; border-radius: 20px;
+            padding: 2px 10px; border: 1px solid rgba(255,255,255,.35); color: rgba(255,255,255,.8);
+            background: rgba(255,255,255,.12); transition: background .2s; white-space: nowrap; }
+        #themeSwitcher:hover { background: rgba(255,255,255,.22); color: #fff; }
+        /* 文章页右侧目录 */
+        #articleToc { scrollbar-width: thin; }
+        #articleToc .toc-item { border-left: 3px solid transparent; padding-left: 9px; }
+        #articleToc .toc-item:hover { background: var(--brand-light); }
+        #articleToc .toc-item.active { background: var(--brand-light); border-left-color: var(--brand); font-weight: 600; color: #1a1a1a; }
+    </style>
+</head>
+<body class="text-gray-700 bg-gray-100 h-screen flex flex-col overflow-hidden">
+
+<header id="appHeader" class="h-[50px] flex items-center px-5 gap-3.5 shrink-0 shadow-md z-10">
+    <span class="text-white text-xl font-bold tracking-[3px]">财新周刊</span>
+    <span class="text-white/60 text-xs tracking-wide">CAIXIN WEEKLY</span>
+    <div class="ml-auto flex items-center gap-3">
+        <!-- 主题色切换 -->
+        <button id="themeSwitcher" data-theme="red">🎨 深蓝</button>
+        <!-- 搜索框 -->
+        <div class="relative">
+            <input id="searchInput" type="search" placeholder="搜索标题、摘要…"
+                   style="width:180px"
+                   class="bg-white/20 text-white placeholder-white/50 text-sm pl-3 pr-8 py-1.5 rounded-full border border-white/30 outline-none focus:bg-white/30">
+            <svg class="absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-white/50 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 11A6 6 0 1 1 5 11a6 6 0 0 1 12 0z"/></svg>
+        </div>
+    </div>
+</header>
+
+<div class="flex flex-1 overflow-hidden">
+    <aside id="sidebar" class="w-[200px] md:w-[258px] shrink-0 bg-white border-r border-gray-200 overflow-y-auto overflow-x-hidden">
+        <div class="flex items-center justify-center h-[200px] text-sm text-gray-300">加载中…</div>
+    </aside>
+    <main id="main" class="flex-1 overflow-y-auto">
+        <div class="flex flex-col items-center justify-center h-full text-gray-300 text-center gap-3">
+            <div class="text-5xl font-bold text-gray-200 tracking-[6px]">财新周刊</div>
+            <p class="text-sm leading-[2.4]">从左侧选择一期<br>查看文章列表</p>
+        </div>
+    </main>
+</div>
+
+<script>
+    let allIssues        = [];
+    let currentIssue     = null;
+    let currentIssueData = null;
+    let searchState      = null; // { q, total, offset }
+    const SEARCH_PAGE    = 30;
+
+    // ── Supabase ──────────────────────────────────────────────────────
+    const SUPABASE_URL  = 'https://qcqfaxefljeobaowiuaa.supabase.co';
+    const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFjcWZheGVmbGplb2Jhb3dpdWFhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzMyNDI1NDksImV4cCI6MjA4ODgxODU0OX0.5SZjClgxz1flT1Lcc2Al4PDDw5KLN29v_HL6GSMXdCU';
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
+    let _scrollObserver = null;
+
+    // DB 行（snake_case）→ 前端对象（camelCase）
+    function dbIssueToObj(row) {
+        return {
+            cwNum:        row.cw_num,
+            issueNum:     String(row.issue_num   || ''),
+            year:         String(row.year        || ''),
+            yearIssueNum: row.year_issue_num     || '',
+            publishDate:  row.publish_date       || '',
+            title:        row.title              || '',
+            coverImage:   row.cover_image        || '',
+            link:         row.link || row.url    || '',
+        };
+    }
+
+    let _ignoreNextHashChange = false;
+    function setHash(val) { _ignoreNextHashChange = true; location.hash = val; }
+
+    const cwNumFromLink     = link => link?.match(/\/(cw\d+)\/?/)?.[1]   || '';
+    const articleIdFromLink = link => link?.match(/\/(\d{9,})\.html/)?.[1] || '';
+
+    function esc(v) {
+        return String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    function showMain(html) {
+        const main = document.getElementById('main');
+        main.innerHTML = html;
+        main.scrollTop = 0;
+    }
+
+    // ── 内容处理 ─────────────────────────────────────────────────────
+    function processContentHTML(rawHTML) {
+        const wrap = document.createElement('div');
+        wrap.innerHTML = rawHTML;
+        wrap.querySelectorAll('p.aitt').forEach(el => el.remove());
+        wrap.querySelectorAll('a[name^="page"], anchor').forEach(el => el.remove());
+        wrap.querySelectorAll('cximg').forEach(el => {
+            const img = el.querySelector('img');
+            const cap = el.querySelector('.article_img_talk');
+            const src = img ? (img.getAttribute('src') || img.getAttribute('data-src') || '') : '';
+            if (src) {
+                const d = document.createElement('div');
+                d.className = 'my-7 rounded overflow-hidden';
+                d.innerHTML = makeSkeleton(src, '配图')
+                    + (cap?.textContent?.trim()
+                        ? `<div class="image-caption bg-gray-50 px-3.5 py-2.5 text-[13px] text-gray-500 leading-relaxed border-l-[3px] border-[var(--brand)] mt-1.5">${cap.innerHTML}</div>` : '');
+                el.replaceWith(d);
+            } else {
+                el.remove();
+            }
+        });
+        return wrap.innerHTML;
+    }
+
+    function makeSkeleton(src, alt) {
+        return `<div class="img-skeleton" data-src="${esc(src)}">`
+            + `<img src="${esc(src)}" alt="${esc(alt)}" loading="lazy"`
+            + ` onload="const s=this.parentElement;s.classList.add('loaded');s.style.paddingTop='';s.style.background='none'"`
+            + ` onerror="this.parentElement.style.display='none'"`
+            + `></div>`;
+    }
+
+    function buildLeadImage(html) {
+        if (!html) return '';
+        const wrap = document.createElement('div');
+        wrap.innerHTML = html;
+        const img = wrap.querySelector('dt img');
+        const src = img ? (img.getAttribute('src') || img.getAttribute('data-src') || '') : '';
+        const cap = wrap.querySelector('dd')?.textContent?.trim() || '';
+        if (!src) return '';
+        return `<div class="my-7 rounded overflow-hidden">`
+            + makeSkeleton(src, '首图')
+            + (cap ? `<div class="image-caption bg-gray-50 px-3.5 py-2.5 text-[13px] text-gray-500 leading-relaxed border-l-[3px] border-[var(--brand)] mt-1.5">${cap}</div>` : '')
+            + `</div>`;
+    }
+
+    // ── 侧边栏 ───────────────────────────────────────────────────────
+    function renderSidebar(issues) {
+        const byYear = {};
+        for (const issue of issues) {
+            const y = issue.year || '未知';
+            (byYear[y] = byYear[y] || []).push(issue);
+        }
+        const sidebar = document.getElementById('sidebar');
+        sidebar.innerHTML = '';
+
+        for (const year of Object.keys(byYear).sort((a, b) => b - a)) {
+            const yearIssues = byYear[year].slice().reverse();
+            const group = document.createElement('div');
+
+            const hdr = document.createElement('div');
+            hdr.className = 'sticky top-0 z-[2] bg-gray-50 border-b border-gray-200 px-3.5 py-[7px] text-xs font-bold text-gray-400 tracking-wide cursor-pointer flex justify-between select-none hover:bg-gray-100';
+            hdr.innerHTML = `<span>${year}年（${yearIssues.length}期）</span><span>▾</span>`;
+
+            const list = document.createElement('div');
+            let collapsed = false;
+            hdr.addEventListener('click', () => {
+                collapsed = !collapsed;
+                list.style.display = collapsed ? 'none' : '';
+                hdr.querySelector('span:last-child').textContent = collapsed ? '▸' : '▾';
+            });
+
+            for (const issue of yearIssues) {
+                const cwNum = cwNumFromLink(issue.link);
+                if (!cwNum) continue;
+                const item = document.createElement('div');
+                item.className = 'flex items-center gap-2.5 px-3 py-[7px] cursor-pointer border-b border-gray-50 hover-brand';
+                item.dataset.cwNum = cwNum;
+                item.innerHTML = `
+                    <img class="w-[38px] h-[50px] object-cover shrink-0 rounded-sm bg-gray-200"
+                         src="${esc(issue.coverImage || '')}" loading="lazy" alt="" onerror="this.style.visibility='hidden'">
+                    <div>
+                        <div class="text-xs font-semibold text-gray-800 leading-snug line-clamp-2">${esc(issue.title || '')}</div>
+                        <div class="text-[11px] text-gray-300 mt-[3px]">${esc(issue.publishDate || '')} · 第${esc(issue.yearIssueNum)}期</div>
+                    </div>`;
+                item.addEventListener('click', () => selectIssue({ ...issue, cwNum }));
+                list.appendChild(item);
+            }
+
+            group.appendChild(hdr);
+            group.appendChild(list);
+            sidebar.appendChild(group);
+        }
+    }
+
+    function highlightSidebar(cwNum) {
+        document.querySelectorAll('.issue-active').forEach(e => e.classList.remove('issue-active'));
+        const el = document.querySelector(`[data-cw-num="${cwNum}"]`);
+        if (el) { el.classList.add('issue-active'); el.scrollIntoView({ block: 'nearest' }); }
+    }
+
+    // ── 选择期刊 ─────────────────────────────────────────────────────
+    async function selectIssue(issue) {
+        highlightSidebar(issue.cwNum);
+        currentIssue = issue;
+        currentIssueData = null;
+        showMain('<div class="flex items-center justify-center h-[200px] text-sm text-gray-300">加载期刊数据…</div>');
+        try {
+            const { data, error } = await db
+                .from('articles')
+                .select('article_id, section_name, title, link, author, summary, status')
+                .eq('cw_num', issue.cwNum)
+                .neq('status', 'no_link')
+                .order('article_id');
+            if (error) throw error;
+            // 按 section_name 分组，重建 sections 结构（Map 保留插入顺序）
+            const sectionsMap = new Map();
+            for (const art of data) {
+                const sn = art.section_name || '其他';
+                if (!sectionsMap.has(sn)) sectionsMap.set(sn, []);
+                sectionsMap.get(sn).push({ title: art.title, link: art.link, author: art.author, summary: art.summary });
+            }
+            currentIssueData = {
+                sections: [...sectionsMap.entries()].map(([sectionName, articles]) => ({ sectionName, articles })),
+            };
+            renderIssueView(issue, currentIssueData);
+            setHash(`issue=${issue.cwNum}`);
+        } catch (e) {
+            showMain(`<div class="flex flex-col items-center py-20 px-5 text-gray-300 text-center gap-3.5">
+                <div class="text-4xl">📭</div><p class="text-sm leading-7">${esc(e.message)}</p>
+            </div>`);
+        }
+    }
+
+    function renderIssueView(issue, data) {
+        const sections = (data.sections || [])
+            .filter(s => (s.articles || []).some(a => articleIdFromLink(a.link)));
+
+        let html = `<div class="max-w-[860px] mx-auto px-5 py-6 pb-16">
+            <div class="flex gap-5 bg-white p-5 rounded-lg mb-5 shadow-sm">
+                ${issue.coverImage
+                    ? `<img class="w-20 h-[107px] object-cover rounded-sm shrink-0" src="${esc(issue.coverImage)}" alt="" onerror="this.style.display='none'">`
+                    : ''}
+                <div>
+                    <div class="text-[22px] font-bold text-gray-900 mb-2.5 leading-tight">${esc(issue.title || '')}</div>
+                    <div class="text-[13px] text-gray-400 leading-loose">
+                        《财新周刊》${esc(issue.year)}年第${esc(issue.yearIssueNum)}期（总第${esc(issue.issueNum)}期）<br>
+                        出版日期：${esc(issue.publishDate || '')}
+                    </div>
+                </div>
+            </div>`;
+
+        for (const section of sections) {
+            html += `<div class="bg-white rounded-lg mb-3.5 overflow-hidden shadow-sm">
+                <div class="px-4 py-2 text-xs font-bold tracking-[2px] text-white" style="background:var(--brand)">${esc(section.sectionName || '')}</div>`;
+            for (const art of (section.articles || [])) {
+                const id = articleIdFromLink(art.link);
+                if (!id) continue;
+                html += `<div class="article-row px-4 py-3 border-b border-gray-50 last:border-0 cursor-pointer hover-brand"
+                              data-cw="${esc(issue.cwNum)}" data-id="${esc(id)}">
+                    <div class="text-[15px] font-semibold text-gray-900 leading-snug mb-1">${esc(art.title || '')}</div>
+                    ${art.summary ? `<div class="text-[13px] text-gray-400 leading-snug line-clamp-2">${esc(art.summary)}</div>` : ''}
+                    ${art.author  ? `<div class="text-xs text-gray-300 mt-1">${esc(art.author)}</div>`   : ''}
+                </div>`;
+            }
+            html += `</div>`;
+        }
+        html += `</div>`;
+        showMain(html);
+
+        document.querySelectorAll('.article-row[data-id]').forEach(row => {
+            row.addEventListener('click', () => openArticle(row.dataset.cw, row.dataset.id));
+        });
+    }
+
+    // ── 打开文章 ─────────────────────────────────────────────────────
+    async function openArticle(cwNum, articleId) {
+        showMain('<div class="flex items-center justify-center h-[200px] text-sm text-gray-300">加载文章…</div>');
+        setHash(`article=${cwNum}/${articleId}`);
+        try {
+            const { data, error } = await db
+                .from('articles')
+                .select('*, issues(year, year_issue_num, issue_num, publish_date)')
+                .eq('article_id', articleId)
+                .single();
+            if (error || !data || data.status !== 'ok') throw new Error('NOT_FOUND');
+            const iss = data.issues || {};
+            renderArticle(cwNum, {
+                cwNum:           data.cw_num,
+                issueNum:        String(iss.issue_num    || ''),
+                year:            String(iss.year         || ''),
+                yearIssueNum:    iss.year_issue_num      || '',
+                publishDate:     iss.publish_date        || '',
+                sectionName:     data.section_name,
+                title:           data.title,
+                subtitle:        data.subtitle,
+                summary:         data.summary,
+                authorFromIssue: data.author,
+                authorInfo:      data.author_info,
+                keywords:        data.keywords,
+                link:            data.link,
+                articleId:       data.article_id,
+                contentHTML:     data.content_html      || '',
+                leadImageHTML:   data.lead_image_html   || '',
+            });
+        } catch (e) {
+            const notFound = e.message === 'NOT_FOUND';
+            showMain(`<div class="max-w-[800px] mx-auto bg-white shadow-lg min-h-full">
+                <div class="flex flex-col items-center py-20 px-5 text-gray-300 text-center gap-3.5">
+                    <div class="text-4xl">${notFound ? '📄' : '⚠️'}</div>
+                    <p class="text-sm leading-7">${notFound
+                        ? `该文章尚未抓取<br><small class="text-gray-300">${esc(cwNum)}/${esc(articleId)}</small>`
+                        : esc(e.message)}</p>
+                </div>
+            </div>`);
+        }
+    }
+
+    function renderArticle(cwNum, d) {
+        const author  = d.authorInfo || d.authorFromIssue || '';
+        const content = buildLeadImage(d.leadImageHTML || '') + processContentHTML(d.contentHTML || '');
+
+        let metaRows = '';
+        if (d.year)        metaRows += `<div>《财新周刊》${esc(d.year)}年第${esc(d.yearIssueNum)}期（总第${esc(d.issueNum)}期）</div>`;
+        if (d.publishDate) metaRows += `<div>出版日期：${esc(d.publishDate)}</div>`;
+        if (d.sectionName) metaRows += `<div>栏目：${esc(d.sectionName)}</div>`;
+        if (author)        metaRows += `<div>作者：${esc(author)}</div>`;
+        if (d.subtitle)    metaRows += `<div>副题：${esc(d.subtitle)}</div>`;
+
+        // 文章页：左侧正文 + 右侧本期目录
+        const main = document.getElementById('main');
+        main.innerHTML = `
+        <div class="flex h-full">
+            <!-- 正文区 -->
+            <div id="articleMain" class="flex-1 overflow-y-auto">
+                <div class="max-w-[800px] mx-auto bg-white shadow-lg min-h-full">
+                    <div class="sticky top-0 z-10 bg-white border-b border-gray-100 px-4 py-2.5 flex items-center gap-3">
+                        <button id="backBtn" class="shrink-0 bg-transparent border border-gray-300 text-gray-500 px-3 py-1 rounded text-[13px] cursor-pointer hover:bg-gray-50">← 返回目录</button>
+                        <span class="text-[13px] text-gray-300 overflow-hidden whitespace-nowrap text-ellipsis">${esc(d.title || '')}</span>
+                    </div>
+                    <div class="px-5 pt-9 pb-6 border-b-[3px] border-[var(--brand)] md:px-10">
+                        <h1 class="text-[28px] font-bold text-gray-900 leading-snug mb-4">${esc(d.title || '')}</h1>
+                        <div class="text-[13px] text-gray-400 leading-7">${metaRows}</div>
+                        ${d.summary ? `<div class="bg-[var(--brand-light)] border-l-[3px] border-[var(--brand)] px-4 py-3 text-gray-600 text-[15px] leading-7 mt-3.5">${esc(d.summary)}</div>` : ''}
+                    </div>
+                    <div class="article-content px-5 pt-9 pb-16 md:px-10">${content}</div>
+                </div>
+            </div>
+            <!-- 本期目录面板：轻量折叠式 -->
+            <div id="articleToc" class="hidden lg:flex flex-col w-[200px] xl:w-[230px] shrink-0 border-l border-gray-100 overflow-y-auto bg-gray-50/60">
+                <div class="px-3 py-2 text-[10px] font-bold text-gray-300 tracking-widest border-b border-gray-100 sticky top-0 bg-gray-50/80 backdrop-blur-sm z-10 flex justify-between items-center">
+                    <span>本期目录</span>
+                </div>
+                <div id="tocList" class="text-[12px] text-gray-400"><div class="px-3 py-6 text-center text-gray-300">加载中…</div></div>
+            </div>
+        </div>`;
+        main.scrollTop = 0;
+
+        document.getElementById('backBtn').addEventListener('click', () => backToIssue(cwNum));
+        loadIssueToc(cwNum, d.articleId);
+    }
+
+    async function loadIssueToc(cwNum, currentArticleId) {
+        const tocList = document.getElementById('tocList');
+        if (!tocList) return;
+        try {
+            const { data, error } = await db
+                .from('articles')
+                .select('article_id, section_name, title')
+                .eq('cw_num', cwNum)
+                .eq('status', 'ok')
+                .order('article_id');
+            if (error || !data?.length) { tocList.innerHTML = '<div class="px-3 py-4 text-gray-300">暂无数据</div>'; return; }
+
+            // 按栏目分组
+            const sections = new Map();
+            for (const a of data) {
+                const sn = a.section_name || '其他';
+                if (!sections.has(sn)) sections.set(sn, []);
+                sections.get(sn).push(a);
+            }
+            let html = '';
+            for (const [sn, arts] of sections) {
+                html += `<div class="px-3 pt-3 pb-1 text-[10px] font-bold tracking-wider text-gray-300 uppercase">${esc(sn)}</div>`;
+                for (const a of arts) {
+                    const active = a.article_id === currentArticleId ? ' active' : '';
+                    html += `<div class="toc-item${active} px-3 py-2 cursor-pointer hover:bg-gray-50 leading-snug border-l-3" data-id="${esc(a.article_id)}">${esc(a.title)}</div>`;
+                }
+            }
+            tocList.innerHTML = html;
+            tocList.querySelectorAll('.toc-item[data-id]').forEach(el => {
+                el.addEventListener('click', () => openArticle(cwNum, el.dataset.id));
+            });
+            // 滚动当前条目入视
+            tocList.querySelector('.toc-item.active')?.scrollIntoView({ block: 'center' });
+        } catch { tocList.innerHTML = ''; }
+    }
+
+    function backToIssue(cwNum) {
+        if (currentIssue?.cwNum === cwNum && currentIssueData) {
+            renderIssueView(currentIssue, currentIssueData);
+            setHash(`issue=${cwNum}`);
+        } else {
+            const issue = allIssues.find(i => cwNumFromLink(i.link) === cwNum);
+            if (issue) selectIssue({ ...issue, cwNum });
+        }
+    }
+
+    // ── Hash 路由 ────────────────────────────────────────────────────
+    async function handleHash() {
+        const hash = location.hash.slice(1);
+        if (!hash) return;
+        const params = {};
+        hash.split('&').forEach(p => { const [k, v] = p.split('='); if (k) params[k] = v || ''; });
+
+        if (params.article) {
+            const slash = params.article.indexOf('/');
+            if (slash > 0) {
+                const cwNum     = params.article.slice(0, slash);
+                const articleId = params.article.slice(slash + 1);
+                if (cwNum && articleId) {
+                    const issue = allIssues.find(i => cwNumFromLink(i.link) === cwNum);
+                    if (issue) {
+                        currentIssue = { ...issue, cwNum };
+                        highlightSidebar(cwNum);
+                        openArticle(cwNum, articleId);
+                        return;
+                    }
+                }
+            }
+        }
+
+        if (params.issue) {
+            const issue = allIssues.find(i => cwNumFromLink(i.link) === params.issue);
+            if (issue) selectIssue({ ...issue, cwNum: params.issue });
+        }
+    }
+
+    window.addEventListener('hashchange', () => {
+        if (_ignoreNextHashChange) { _ignoreNextHashChange = false; return; }
+        handleHash();
+    });
+
+    // ── 搜索 ─────────────────────────────────────────────────────────
+    function debounce(fn, ms) {
+        let t;
+        return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
+    }
+
+    function highlight(text, q) {
+        if (!text || !q) return esc(text);
+        const safe = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        return esc(text).replace(new RegExp(safe, 'gi'), m => `<em>${esc(m)}</em>`);
+    }
+
+    async function searchArticles(q) {
+        q = q.trim();
+        if (q.length < 2) {
+            searchState = null;
+            if (_scrollObserver) { _scrollObserver.disconnect(); _scrollObserver = null; }
+            if (currentIssue && currentIssueData) renderIssueView(currentIssue, currentIssueData);
+            else if (!q) showMain(`<div class="flex flex-col items-center justify-center h-full text-gray-300 text-center gap-3">
+                <div class="text-5xl font-bold text-gray-200 tracking-[6px]">财新周刊</div>
+                <p class="text-sm leading-[2.4]">从左侧选择一期<br>查看文章列表</p></div>`);
+            return;
+        }
+        searchState = null;
+        if (_scrollObserver) { _scrollObserver.disconnect(); _scrollObserver = null; }
+        showMain('<div class="flex items-center justify-center h-[200px] text-sm text-gray-300">搜索中…</div>');
+        const filter = `title.ilike.%${q}%,summary.ilike.%${q}%,author.ilike.%${q}%`;
+        const [countRes, dataRes] = await Promise.all([
+            db.from('articles').select('*', { count: 'exact', head: true }).or(filter).eq('status', 'ok'),
+            db.from('articles')
+                .select('article_id, cw_num, section_name, title, summary, author, issues(year, year_issue_num, publish_date)')
+                .or(filter).eq('status', 'ok').order('cw_num', { ascending: false }).range(0, SEARCH_PAGE - 1)
+        ]);
+        if (dataRes.error) { showMain(`<div class="p-10 text-gray-400 text-sm">搜索失败：${esc(dataRes.error.message)}</div>`); return; }
+        const total = (countRes.count != null ? countRes.count : dataRes.data.length);
+        searchState = { q, total, offset: dataRes.data.length };
+        renderSearchResults(q, dataRes.data, total, true);
+    }
+
+    function attachScrollObserver() {
+        if (_scrollObserver) _scrollObserver.disconnect();
+        const sentinel = document.getElementById('searchSentinel');
+        if (!sentinel || !searchState || searchState.offset >= searchState.total) return;
+        _scrollObserver = new IntersectionObserver((entries) => {
+            if (entries[0].isIntersecting) loadMoreSearch();
+        }, { root: document.getElementById('main'), rootMargin: '300px' });
+        _scrollObserver.observe(sentinel);
+    }
+
+    async function loadMoreSearch() {
+        if (!searchState) return;
+        const { q, total, offset } = searchState;
+        if (offset >= total) return;
+        if (_scrollObserver) { _scrollObserver.disconnect(); _scrollObserver = null; }
+        const sentinel = document.getElementById('searchSentinel');
+        if (sentinel) sentinel.textContent = '加载中…';
+        const { data, error } = await db
+            .from('articles')
+            .select('article_id, cw_num, section_name, title, summary, author, issues(year, year_issue_num, publish_date)')
+            .or(`title.ilike.%${q}%,summary.ilike.%${q}%,author.ilike.%${q}%`)
+            .eq('status', 'ok').order('cw_num', { ascending: false })
+            .range(offset, offset + SEARCH_PAGE - 1);
+        if (error) { if (sentinel) sentinel.textContent = ''; attachScrollObserver(); return; }
+        searchState.offset += data.length;
+        renderSearchResults(q, data, total, false);
+    }
+
+    function buildHitCards(q, rows) {
+        let html = '';
+        for (const art of rows) {
+            const iss = art.issues || {};
+            const meta = [iss.year ? `${iss.year}年第${iss.year_issue_num}期` : '', art.section_name || ''].filter(Boolean).join(' · ');
+            html += `<div class="search-hit bg-white rounded-lg mb-2.5 px-4 py-3 shadow-sm cursor-pointer hover-brand border border-transparent hover-brand-border"
+                         data-cw="${esc(art.cw_num)}" data-id="${esc(art.article_id)}">
+                <div class="text-[15px] font-semibold text-gray-900 leading-snug mb-1">${highlight(art.title, q)}</div>
+                ${art.summary ? `<div class="text-[13px] text-gray-400 leading-snug line-clamp-2 mb-1">${highlight(art.summary, q)}</div>` : ''}
+                <div class="text-[11px] text-gray-300">${esc(meta)}${art.author ? ' · ' + esc(art.author) : ''}${iss.publish_date ? ' · ' + esc(iss.publish_date) : ''}</div>
+            </div>`;
+        }
+        return html;
+    }
+
+    function renderSearchResults(q, rows, total, isFirstPage) {
+        if (isFirstPage && !rows.length) {
+            showMain(`<div class="flex flex-col items-center justify-center h-full text-gray-300 text-center gap-3">
+                <div class="text-4xl">🔍</div>
+                <p class="text-sm">未找到包含「${esc(q)}」的文章</p></div>`);
+            return;
+        }
+        if (isFirstPage) {
+            const shown = rows.length;
+            const hasMore = shown < total;
+            let html = `<div id="searchResults" class="max-w-[860px] mx-auto px-5 py-6 pb-16">
+                <div class="text-sm text-gray-400 mb-4">搜索「<span class="text-gray-700 font-medium">${esc(q)}</span>」共 <span style="color:var(--brand)" class="font-medium">${total}</span> 篇，已显示 <span id="searchShown" class="font-medium">${shown}</span> 篇</div>
+                <div id="searchHits">${buildHitCards(q, rows)}</div>`;
+            if (hasMore) {
+                html += `<div id="searchSentinel" class="h-10 flex items-center justify-center text-xs text-gray-300 pt-2"></div>`;
+            }
+            html += `</div>`;
+            showMain(html);
+            if (hasMore) attachScrollObserver();
+        } else {
+            const hitsDiv = document.getElementById('searchHits');
+            const shownSpan = document.getElementById('searchShown');
+            if (hitsDiv) hitsDiv.insertAdjacentHTML('beforeend', buildHitCards(q, rows));
+            const newShown = searchState ? searchState.offset : 0;
+            if (shownSpan) shownSpan.textContent = Math.min(newShown, total);
+            const sentinel = document.getElementById('searchSentinel');
+            if (newShown >= total) {
+                if (sentinel) sentinel.remove();
+                if (_scrollObserver) { _scrollObserver.disconnect(); _scrollObserver = null; }
+            } else {
+                if (sentinel) sentinel.textContent = '';
+                attachScrollObserver();
+            }
+        }
+        const hitsContainer = document.getElementById('searchHits') || document;
+        hitsContainer.querySelectorAll('.search-hit[data-id]:not([data-bound])').forEach(el => {
+            el.dataset.bound = '1';
+            el.addEventListener('click', () => openArticle(el.dataset.cw, el.dataset.id));
+        });
+    }
+
+    // ── 初始化 ───────────────────────────────────────────────────────
+    async function init() {
+        try {
+            const { data, error } = await db
+                .from('issues')
+                .select('*')
+                .order('issue_num');
+            if (error) throw error;
+            allIssues = data.map(dbIssueToObj);
+            renderSidebar(allIssues);
+            handleHash();
+
+            // 搜索框监听（初始化完成后再绑定，确保 DOM 就绪）
+            const debouncedSearch = debounce(searchArticles, 350);
+            document.getElementById('searchInput').addEventListener('input', e => debouncedSearch(e.target.value));
+
+            // 主题色切换
+            const switcher = document.getElementById('themeSwitcher');
+            switcher.addEventListener('click', () => {
+                const isBlue = document.body.classList.toggle('theme-blue');
+                switcher.dataset.theme = isBlue ? 'blue' : 'red';
+                switcher.textContent = isBlue ? '🎨 深红' : '🎨 深蓝';
+            });
+        } catch (e) {
+            document.getElementById('sidebar').innerHTML =
+                `<div class="flex flex-col items-center py-8 px-4 text-gray-300 text-center gap-3">
+                    <div class="text-4xl">⚠️</div>
+                    <p class="text-sm leading-7">${esc(e.message)}</p>
+                </div>`;
+        }
+    }
+
+    init();
+</script>
+
+</body>
+</html>
