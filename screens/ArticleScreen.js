@@ -12,13 +12,11 @@ export default function ArticleScreen({ route, navigation }) {
   const [articleData, setArticleData] = useState(null);
   const webViewRef = useRef(null);
 
-  // --- 页内搜索状态 ---
   const [isSearching, setIsSearching] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [matchCount, setMatchCount] = useState(0);
   const [currentMatch, setCurrentMatch] = useState(0);
 
-  // 配置导航栏：增加搜索按钮
   useEffect(() => {
     navigation.setOptions({
       headerStyle: { backgroundColor: theme.headerBg },
@@ -28,8 +26,7 @@ export default function ArticleScreen({ route, navigation }) {
           onPress={() => setIsSearching(prev => !prev)} 
           style={{ padding: 8, marginRight: 4 }}
         >
-          {/* 使用极简的文本图标，或者替换为你项目中的 Vector Icon */}
-          <Text style={{ fontSize: 18, color: theme.headerText, fontWeight: '300' }}>
+          <Text style={{ fontSize: 17, color: theme.headerText, fontWeight: '500' }}>
             {isSearching ? '取消' : '搜索'}
           </Text>
         </TouchableOpacity>
@@ -37,12 +34,11 @@ export default function ArticleScreen({ route, navigation }) {
     });
   }, [navigation, theme, isSearching]);
 
-  // 获取文章内容
   useEffect(() => {
     async function fetchContent() {
       const { data } = await supabase
         .from('articles')
-        .select('title, author, content_html')
+        .select('title, author, summary, lead_image_html, content_html')
         .eq('article_id', articleId)
         .single();
       if (data) setArticleData(data);
@@ -50,7 +46,6 @@ export default function ArticleScreen({ route, navigation }) {
     fetchContent();
   }, [articleId]);
 
-  // 接收来自 WebView 的搜索结果统计
   const handleMessage = (event) => {
     try {
       const data = JSON.parse(event.nativeEvent.data);
@@ -58,24 +53,18 @@ export default function ArticleScreen({ route, navigation }) {
         setMatchCount(data.count);
         setCurrentMatch(data.current);
       }
-    } catch (e) {
-      // 解析失败忽略
-    }
+    } catch (e) {}
   };
 
-  // 触发搜索
   const handleSearchChange = (text) => {
     setSearchQuery(text);
-    // 注入 JS 执行搜索函数
     const safeText = text.replace(/'/g, "\\'").replace(/\n/g, "");
     webViewRef.current?.injectJavaScript(`highlightText('${safeText}'); true;`);
   };
 
-  // 上一个/下一个
   const handleNext = () => webViewRef.current?.injectJavaScript(`nextMatch(); true;`);
   const handlePrev = () => webViewRef.current?.injectJavaScript(`prevMatch(); true;`);
 
-  // 关闭搜索并清理高亮
   const closeSearch = () => {
     setIsSearching(false);
     setSearchQuery('');
@@ -86,15 +75,18 @@ export default function ArticleScreen({ route, navigation }) {
 
   const html = useMemo(() => {
     if (!articleData) return '';
-    const { title, author, content_html } = articleData;
+    const { title, author, summary, lead_image_html, content_html } = articleData;
     const bg       = theme.id === 'light' ? '#ffffff'  : theme.bg;
     const cardBg   = theme.id === 'light' ? '#f8f9fa'  : theme.cardBg;
-    const txtColor = theme.id === 'light' ? '#111827'  : theme.text;
-    const subColor = theme.id === 'light' ? '#4b5563'  : theme.subText;
+    const txtColor = theme.id === 'light' ? '#1f2937'  : theme.text; 
+    const subColor = theme.id === 'light' ? '#6b7280'  : theme.subText;
     const brand    = theme.brand;
     const borderC  = theme.border;
+    
+    // 骨架屏颜色适配
+    const skeletonBg = theme.id === 'light' ? '#f3f4f6' : '#374151';
+    const skeletonHl = theme.id === 'light' ? '#e5e7eb' : '#4b5563';
 
-    // 🌟 核心注入：页内搜索与高亮控制脚本
     const searchScript = `
       var currentMatchIndex = -1;
       var totalMatches = 0;
@@ -102,7 +94,6 @@ export default function ArticleScreen({ route, navigation }) {
 
       function initSearch() {
         if (!originalHTML) {
-          // 缓存初始干净的 DOM，方便一键还原，避免多次搜索导致 DOM 碎片化
           originalHTML = document.getElementById('article-content').innerHTML;
         }
       }
@@ -118,37 +109,27 @@ export default function ArticleScreen({ route, navigation }) {
       function highlightText(keyword) {
         initSearch();
         clearHighlights();
-        
         if (!keyword.trim()) {
           window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'search_result', count: 0, current: 0 }));
           return;
         }
-
         var contentDiv = document.getElementById('article-content');
         var walker = document.createTreeWalker(contentDiv, NodeFilter.SHOW_TEXT, null, false);
         var nodes = [];
         while (walker.nextNode()) { nodes.push(walker.currentNode); }
-
-        // 对正则特殊字符进行转义
         var regex = new RegExp('(' + keyword.replace(/[.*+?^$\\{\\}()|[\\]\\\\]/g, '\\\\$&') + ')', 'gi');
-
-        // 倒序遍历替换，防止索引错乱
         for (var i = nodes.length - 1; i >= 0; i--) {
           var node = nodes[i];
           if (node.parentNode.nodeName === 'SCRIPT' || node.parentNode.nodeName === 'STYLE') continue;
-
           var text = node.nodeValue;
           if (regex.test(text)) {
             var span = document.createElement('span');
-            // 匹配项包裹 mark 标签
             span.innerHTML = text.replace(regex, '<mark class="search-hl" style="background: ${brand}40; color: ${txtColor}; border-radius: 2px; padding: 0 2px;">$1</mark>');
             node.parentNode.replaceChild(span, node);
           }
         }
-
         var marks = document.querySelectorAll('mark.search-hl');
         totalMatches = marks.length;
-
         if (totalMatches > 0) {
           currentMatchIndex = 0;
           scrollToMatch();
@@ -160,22 +141,14 @@ export default function ArticleScreen({ route, navigation }) {
       function scrollToMatch() {
         var marks = document.querySelectorAll('mark.search-hl');
         if (marks.length === 0) return;
-
-        // 重置所有高亮样式为普通状态
         marks.forEach(function(m) {
           m.style.background = '${brand}40';
           m.style.color = '${txtColor}';
         });
-
-        // 激活当前选中的高亮样式（强对比）
         var activeMark = marks[currentMatchIndex];
         activeMark.style.background = '${brand}';
         activeMark.style.color = '#ffffff';
-
-        // 平滑滚动到屏幕中央
         activeMark.scrollIntoView({ behavior: 'smooth', block: 'center' });
-
-        // 将状态回传给 React Native
         window.ReactNativeWebView.postMessage(JSON.stringify({
           type: 'search_result',
           count: totalMatches,
@@ -196,6 +169,108 @@ export default function ArticleScreen({ route, navigation }) {
       }
     `;
 
+    const insertLeadImageScript = lead_image_html
+      ? `
+        (function() {
+          var content = document.getElementById('article-content');
+          var paras = content.querySelectorAll('p:not(.aitt)');
+          if (paras.length > 0) {
+            var authorPara = paras[0];
+            var wrap = document.createElement('div');
+            wrap.className = 'article_img_container';
+            wrap.innerHTML = ${JSON.stringify(lead_image_html)};
+
+            wrap.querySelectorAll('img[data-src]').forEach(function(img) {
+              img.src = img.getAttribute('data-src');
+              img.removeAttribute('data-src');
+            });
+            wrap.querySelectorAll('img[src^="//"]').forEach(function(img) {
+              img.src = 'https:' + img.getAttribute('src');
+            });
+            wrap.querySelectorAll('dd').forEach(function(dd) {
+              var text = dd.textContent.trim();
+              if (text) {
+                var caption = document.createElement('div');
+                caption.className = 'article_img_talk';
+                caption.textContent = text;
+                dd.parentNode.replaceChild(caption, dd);
+              } else {
+                dd.parentNode.removeChild(dd);
+              }
+            });
+
+            authorPara.parentNode.insertBefore(wrap, authorPara.nextSibling);
+          }
+        })();
+      `
+      : `
+        (function() {
+          var introBG = document.querySelector('#intro img#introBG, #intro img');
+          if (!introBG) return;
+          var src = introBG.getAttribute('src') || '';
+          if (src.startsWith('//')) src = 'https:' + src;
+          if (!src) return;
+
+          var content = document.getElementById('article-content');
+          var paras = content.querySelectorAll('p:not(.aitt)');
+          if (paras.length === 0) return;
+
+          var wrap = document.createElement('div');
+          wrap.className = 'article_img_container';
+          var img = document.createElement('img');
+          img.src = src;
+          wrap.appendChild(img);
+
+          paras[0].parentNode.insertBefore(wrap, paras[0].nextSibling);
+        })();
+      `;
+
+    const fixLazyImagesScript = `
+      (function() {
+        // 图片加载与骨架屏逻辑
+        function setupImage(img) {
+          if (img.classList.contains('img-loading') || img.classList.contains('loaded')) return;
+          
+          img.classList.add('img-loading');
+          
+          // 创建一个占位 wrapper 防止高度塌陷
+          var wrapper = document.createElement('div');
+          wrapper.className = 'img-wrapper';
+          img.parentNode.insertBefore(wrapper, img);
+          wrapper.appendChild(img);
+
+          img.onload = function() {
+            img.classList.remove('img-loading');
+            img.classList.add('loaded');
+            wrapper.classList.add('loaded-wrapper');
+          };
+          img.onerror = function() {
+            img.classList.remove('img-loading');
+            wrapper.style.display = 'none'; // 加载失败隐藏
+          };
+          if (img.complete) img.onload();
+        }
+
+        document.querySelectorAll('img[data-src]').forEach(function(img) {
+          img.src = img.getAttribute('data-src');
+          img.removeAttribute('data-src');
+          setupImage(img);
+        });
+        document.querySelectorAll('img[src^="//"]').forEach(function(img) {
+          img.src = 'https:' + img.getAttribute('src');
+          setupImage(img);
+        });
+        document.querySelectorAll('img:not([data-src])').forEach(function(img) {
+          setupImage(img);
+        });
+
+        // 清理空说明
+        document.querySelectorAll('.article_img_talk, .imageText').forEach(function(el) {
+          if (!el.textContent.trim()) el.parentNode.removeChild(el);
+        });
+      })();
+    `;
+
     return `<!DOCTYPE html>
 <html>
 <head>
@@ -205,65 +280,150 @@ export default function ArticleScreen({ route, navigation }) {
     html { background: ${bg}; }
     body {
       font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      margin: 0; padding: 28px 20px 100px;
+      margin: 0; padding: 24px 20px 100px;
       color: ${txtColor}; background: ${bg};
-      font-size: 18px; line-height: 1.8;
+      font-size: 17px; line-height: 1.85;
       -webkit-text-size-adjust: 100%;
+      letter-spacing: 0.3px;
     }
     h1 {
-      font-size: 28px; font-weight: 900;
-      line-height: 1.35; margin: 0 0 20px;
-      color: ${txtColor}; letter-spacing: 0.5px;
+      font-size: 26px; font-weight: 800;
+      line-height: 1.4; margin: 0 0 16px;
+      color: ${txtColor};
     }
     .meta {
       display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
-      padding-bottom: 24px; margin-bottom: 32px;
+      padding-bottom: 20px; margin-bottom: 28px;
       border-bottom: 1px solid ${borderC};
     }
     .author-tag {
       color: ${brand};
-      font-size: 14px; font-weight: 700;
+      font-size: 14px; font-weight: 600;
       text-transform: uppercase; letter-spacing: 1px;
     }
     p {
-      margin: 0 0 1.6em;
+      margin: 0 0 1.8em;
       text-align: justify;
-      text-indent: 0; 
       color: ${txtColor};
       word-break: break-word;
     }
     h2, h3 {
       font-size: 20px; font-weight: 800;
       margin: 2.5em 0 1em;
-      color: ${txtColor}; text-indent: 0;
+      color: ${txtColor};
     }
-    blockquote {
-      margin: 2em 0; padding: 18px 20px;
-      background: ${cardBg}; border-left: 4px solid ${brand};
-      border-radius: 6px; font-style: italic;
+    
+    /* 骨架屏动画 */
+    @keyframes shimmer {
+      0% { background-position: -200% 0; }
+      100% { background-position: 200% 0; }
     }
-    blockquote p { text-indent: 0; margin: 0; color: ${subColor}; font-size: 17px; }
-    img {
-      max-width: 100%; height: auto;
-      display: block; margin: 32px auto;
+    .img-wrapper {
+      width: 100%;
+      min-height: 220px;
       border-radius: 8px;
+      overflow: hidden;
+      margin: 28px auto 12px;
+      background: ${skeletonBg};
+      background-image: linear-gradient(90deg, ${skeletonBg} 25%, ${skeletonHl} 50%, ${skeletonBg} 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.5s infinite linear;
     }
-    .image-caption, .img-caption {
-      text-align: center; font-size: 13px;
-      color: ${subColor}; margin-top: -20px; margin-bottom: 32px;
+    .img-wrapper.loaded-wrapper {
+      min-height: auto;
+      background: none;
+      animation: none;
     }
-    a { color: ${brand}; text-decoration: none; border-bottom: 1px solid ${brand}55; }
+    img {
+      max-width: 100%; height: auto; display: block;
+      width: 100%;
+      opacity: 0; 
+      transition: opacity 0.4s ease-in-out;
+    }
+    img.loaded { opacity: 1; }
+
+    /* 图片说明文字 */
+    .article_img_talk, .imageText {
+      font-size: 13px; line-height: 1.5; color: ${subColor};
+      text-align: center; margin: 8px 0 32px;
+      font-style: normal; opacity: 0.8;
+    }
+
+    /* 引用块与摘要美化 */
+    blockquote {
+      margin: 2.5em 0; padding: 16px 20px;
+      background: ${cardBg}; 
+      border-left: 3px solid ${brand};
+      border-radius: 0 8px 8px 0;
+    }
+    blockquote p { margin: 0; color: ${subColor}; font-size: 16px; }
+
+    /* 摘要块美化：高级杂志风（纯排版，无多余元素） */
+    /* 方案一：左侧极简强调线 */
+    .summary-block {
+      margin: 16px 0 40px;
+      padding-left: 18px;
+      border-left: 3px solid ${brand}; /* 使用主题色作为视觉锚点 */
+      font-size: 16px;
+      line-height: 1.8;
+      color: ${subColor};
+      text-align: justify;
+      letter-spacing: 0.3px;
+    }
+
+
+
+
+
+    /* 章节标题与编者按 */
+    .chapterMarker_common {
+      font-size: 20px; font-weight: 800; color: ${txtColor};
+      margin: 2.5em 0 1em; padding: 0; background: none; border: none;
+    }
+    .cmBlocker_common { display: none; }
+    .importPart {
+      position: relative; margin: 0 0 32px; padding: 20px 20px 20px 24px;
+      background: ${cardBg}; border-radius: 8px; border: none;
+    }
+    .importPart::before {
+      content: '\\201C'; position: absolute; top: -4px; left: 12px;
+      font-size: 56px; line-height: 1; color: ${borderC};
+      font-family: Georgia, serif; font-weight: 900;
+    }
+    .importPart::after {
+      content: '\\201D'; position: absolute; bottom: -16px; right: 14px;
+      font-size: 56px; line-height: 1; color: ${borderC};
+      font-family: Georgia, serif; font-weight: 900;
+    }
+    .articleIncText {
+      display: block; font-size: 15px; line-height: 1.75;
+      color: ${subColor}; font-style: normal;
+    }
+    #articleIncB, #articleIncE { display: none; }
+
+    a { color: ${brand}; text-decoration: none; border-bottom: 1px solid ${brand}40; padding-bottom: 1px; }
     a.end_ico img { width: 14px; height: 14px; display: inline; vertical-align: middle; margin: 0; }
-    .aitt, .app-download, .paywall, .subscribe-tip { display: none !important; }
+
+    /* 隐藏无用节点 */
+    .aitt, .app-download, .paywall, .subscribe-tip,
+    #intro, #authorGroup, #articleTips,
+    #mainFoot, .footSplitArea,
+    .cxLogoB, #qrCodeText,
+    .yinyu, paywall { display: none !important; }
+    cximg { display: block; }
+    dl, dt, dd { margin: 0; padding: 0; list-style: none; }
   </style>
 </head>
 <body>
   <h1>${title}</h1>
   ${author ? `<div class="meta"><span class="author-tag">${author}</span></div>` : ''}
-  <!-- 将正文包裹在特定 div 中，限制搜索范围，保护标题区 -->
+  ${summary ? `<div class="summary-block">${summary}</div>` : ''}
   <div id="article-content" class="content">${content_html}</div>
-  
-  <script>${searchScript}</script>
+  <script>
+    ${searchScript}
+    ${insertLeadImageScript}
+    ${fixLazyImagesScript}
+  </script>
 </body>
 </html>`;
   }, [articleData, theme]);
@@ -272,7 +432,6 @@ export default function ArticleScreen({ route, navigation }) {
 
   return (
     <View style={s.root}>
-      {/* 🌟 顶部悬浮搜索条 */}
       {isSearching && (
         <View style={s.searchBarContainer}>
           <TextInput
@@ -280,18 +439,16 @@ export default function ArticleScreen({ route, navigation }) {
             value={searchQuery}
             onChangeText={handleSearchChange}
             placeholder="在文章内查找..."
-            placeholderTextColor={theme.searchPlaceholder}
+            placeholderTextColor={theme.searchPlaceholder || theme.mutedText}
             autoFocus
             autoCorrect={false}
             clearButtonMode="never"
           />
-          
           {searchQuery.length > 0 && (
             <Text style={s.matchCountText}>
               {matchCount > 0 ? `${currentMatch} / ${matchCount}` : '0 / 0'}
             </Text>
           )}
-
           <View style={s.navButtons}>
             <TouchableOpacity onPress={handlePrev} style={s.iconBtn} disabled={matchCount === 0}>
               <Text style={[s.iconText, matchCount === 0 && s.iconDisabled]}>↑</Text>
@@ -312,7 +469,7 @@ export default function ArticleScreen({ route, navigation }) {
         source={{ html }}
         style={{ flex: 1, backgroundColor: theme.id === 'light' ? '#ffffff' : theme.bg }}
         showsVerticalScrollIndicator={false}
-        onMessage={handleMessage} // 🌟 监听 JS 传回的数据
+        onMessage={handleMessage}
       />
     </View>
   );
@@ -321,8 +478,6 @@ export default function ArticleScreen({ route, navigation }) {
 function makeStyles(theme) {
   return StyleSheet.create({
     root: { flex: 1, backgroundColor: theme.bg },
-    
-    // --- 页内搜索条样式 ---
     searchBarContainer: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -352,7 +507,7 @@ function makeStyles(theme) {
       fontSize: 13,
       color: theme.mutedText,
       marginHorizontal: 12,
-      fontVariant: ['tabular-nums'], // 让数字等宽，切换时不会抖动
+      fontVariant: ['tabular-nums'],
     },
     navButtons: {
       flexDirection: 'row',
@@ -380,6 +535,6 @@ function makeStyles(theme) {
       color: theme.mutedText,
       fontWeight: '300',
       marginTop: -2,
-    }
+    },
   });
 }

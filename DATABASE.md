@@ -52,6 +52,8 @@ LIMIT 10;
 | `article_id` | `text` **PK** | 文章 ID，如 `"102420110"`（来自原始 URL） |
 | `cw_num` | `text` **FK→issues** | 所属期刊，如 `"cw1196"` |
 | `section_name` | `text` | 栏目名，如 `"封面故事"` / `"财新观察"` |
+| `section_order` | `smallint` | 该栏目在本期中的顺序（0 起） |
+| `article_order` | `smallint` | 该文章在本栏目中的顺序（0 起） |
 | `title` | `text` | 文章标题 |
 | `subtitle` | `text` | 副标题 |
 | `summary` | `text` | 摘要 |
@@ -86,11 +88,11 @@ LIMIT 10;
 
 **示例查询：**
 ```sql
--- 查询某期所有已抓取文章
-SELECT article_id, section_name, title, author
+-- 查询某期所有已抓取文章（按期刊原始顺序）
+SELECT article_id, section_name, section_order, article_order, title, author
 FROM articles
 WHERE cw_num = 'cw1196' AND status = 'ok'
-ORDER BY article_id;
+ORDER BY section_order, article_order;
 
 -- 全文搜索（PostgreSQL ilike）
 SELECT article_id, cw_num, title, summary

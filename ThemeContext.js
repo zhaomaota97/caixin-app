@@ -14,7 +14,7 @@ export const THEMES = {
         id: 'dark', label: '深色',
         bg: '#111', cardBg: '#1c1c1e', text: '#f2f2f7', subText: '#aeaeb2',
         mutedText: '#636366', border: '#2c2c2e',
-        brand: '#ff453a', brandLight: '#3a1512',
+        brand: '#1c1c1e', brandLight: '#3a1512',
         headerBg: '#1c1c1e', headerText: '#f2f2f7',
         searchBg: '#2c2c2e', searchText: '#f2f2f7', searchPlaceholder: '#636366',
         sectionBg: '#111',

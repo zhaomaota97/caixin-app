@@ -36,9 +36,11 @@ export default function IssueScreen({ route, navigation }) {
           .single(),
         supabase
           .from('articles')
-          .select('article_id, title, summary, section_name')
+          .select('article_id, title, summary, section_name, section_order, article_order')
           .eq('cw_num', cw_num)
           .neq('status', 'no_link')
+          .order('section_order', { ascending: true })
+          .order('article_order', { ascending: true })
       ]);
 
       if (issueRes.data) {
