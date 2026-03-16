@@ -1,7 +1,8 @@
-import React from 'react';
-import { StatusBar } from 'react-native';
+import React, { useEffect } from 'react';
+import { StatusBar, Platform, ToastAndroid, Alert } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import * as Updates from 'expo-updates';
 
 import { ThemeProvider, useTheme } from './ThemeContext';
 import HomeScreen from './screens/HomeScreen';
@@ -35,6 +36,31 @@ function AppNavigator() {
 }
 
 export default function App() {
+  useEffect(() => {
+    async function onFetchUpdateAsync() {
+      try {
+        const update = await Updates.checkForUpdateAsync();
+
+        if (update.isAvailable) {
+          await Updates.fetchUpdateAsync();
+          if (Platform.OS === 'android') {
+            ToastAndroid.show('新版本已下载完毕，下次启动即可生效', ToastAndroid.LONG);
+          } else {
+            Alert.alert('更新提醒', '新版本已下载完毕，下次启动即可体验最新内容！');
+          }
+        }
+      } catch (error) {
+        // 在开发模式下或无网络时忽略错误
+        console.log(`Error fetching latest Expo update: ${error}`);
+      }
+    }
+
+    // 仅在非开发模式（生产包）中触发更新检查
+    if (!__DEV__) {
+      onFetchUpdateAsync();
+    }
+  }, []);
+
   return (
     <ThemeProvider>
       <AppNavigator />

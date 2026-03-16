@@ -8,8 +8,8 @@
     "userInterfaceStyle": "light",
     "splash": {
       "image": "./assets/splash.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
+      "resizeMode": "cover",
+      "backgroundColor": "#0D1B3E"
     },
     "ios": {
       "supportsTablet": true
@@ -18,7 +18,12 @@
       "package": "com.zhouyu.kancaixin",
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
-        "backgroundColor": "#ffffff"
+        "backgroundColor": "#1E2967"
+      },
+      "splash": {
+        "image": "./assets/splash.png",
+        "resizeMode": "cover",
+        "backgroundColor": "#0D1B3E"
       }
     },
     "web": {
@@ -28,6 +33,12 @@
       "eas": {
         "projectId": "c7246ce4-3624-46ff-8e23-20903eeb858c"
       }
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/c7246ce4-3624-46ff-8e23-20903eeb858c"
     }
   }
 }

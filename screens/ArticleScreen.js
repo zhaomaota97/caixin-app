@@ -1,13 +1,16 @@
-import React, { useEffect, useState, useMemo, useRef } from 'react';
+import React, { useEffect, useState, useMemo, useRef, useCallback } from 'react';
 import { View, ActivityIndicator, TextInput, TouchableOpacity, Text, StyleSheet } from 'react-native';
 import { WebView } from 'react-native-webview';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../supabase';
 import { useTheme } from '../ThemeContext';
 
 export default function ArticleScreen({ route, navigation }) {
   const { articleId } = route.params;
   const { theme } = useTheme();
-  const s = makeStyles(theme);
+  
+  // 🌟 优化 1：缓存样式对象，仅在主题切换时重新生成
+  const s = useMemo(() => makeStyles(theme), [theme]);
   
   const [articleData, setArticleData] = useState(null);
   const webViewRef = useRef(null);
@@ -36,17 +39,40 @@ export default function ArticleScreen({ route, navigation }) {
 
   useEffect(() => {
     async function fetchContent() {
-      const { data } = await supabase
+      // 🌟 1. 先尝试从缓存读取并渲染
+      const cacheKey = `article_data_${articleId}`;
+      let hasRenderedCache = false;
+      try {
+        const cachedStr = await AsyncStorage.getItem(cacheKey);
+        if (cachedStr) {
+          setArticleData(JSON.parse(cachedStr));
+          hasRenderedCache = true;
+        }
+      } catch (e) {}
+
+      // 🌟 2. 只有在无缓存或其他必要情况下，才尝试发起网络请求
+      const { data, error } = await supabase
         .from('articles')
         .select('title, author, summary, lead_image_html, content_html')
         .eq('article_id', articleId)
         .single();
-      if (data) setArticleData(data);
+        
+      if (data) {
+        setArticleData(data);
+        // 🌟 3. 请求回来的完整数据异步写入缓存
+        try {
+          await AsyncStorage.setItem(cacheKey, JSON.stringify(data));
+        } catch (e) {}
+      } else if (error && !hasRenderedCache) {
+        // 无网且没有缓存时的异常处理
+        console.error('Fetch article failed:', error);
+      }
     }
     fetchContent();
   }, [articleId]);
 
-  const handleMessage = (event) => {
+  // 🌟 优化 2：使用 useCallback 防止重复创建函数
+  const handleMessage = useCallback((event) => {
     try {
       const data = JSON.parse(event.nativeEvent.data);
       if (data.type === 'search_result') {
@@ -54,24 +80,29 @@ export default function ArticleScreen({ route, navigation }) {
         setCurrentMatch(data.current);
       }
     } catch (e) {}
-  };
+  }, []);
 
-  const handleSearchChange = (text) => {
+  const handleSearchChange = useCallback((text) => {
     setSearchQuery(text);
     const safeText = text.replace(/'/g, "\\'").replace(/\n/g, "");
     webViewRef.current?.injectJavaScript(`highlightText('${safeText}'); true;`);
-  };
+  }, []);
 
-  const handleNext = () => webViewRef.current?.injectJavaScript(`nextMatch(); true;`);
-  const handlePrev = () => webViewRef.current?.injectJavaScript(`prevMatch(); true;`);
+  const handleNext = useCallback(() => {
+    webViewRef.current?.injectJavaScript(`nextMatch(); true;`);
+  }, []);
 
-  const closeSearch = () => {
+  const handlePrev = useCallback(() => {
+    webViewRef.current?.injectJavaScript(`prevMatch(); true;`);
+  }, []);
+
+  const closeSearch = useCallback(() => {
     setIsSearching(false);
     setSearchQuery('');
     setMatchCount(0);
     setCurrentMatch(0);
     webViewRef.current?.injectJavaScript(`clearHighlights(); true;`);
-  };
+  }, []);
 
   const html = useMemo(() => {
     if (!articleData) return '';

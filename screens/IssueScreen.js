@@ -1,5 +1,7 @@
-import React, { useEffect, useState } from 'react';
-import { View, Text, SectionList, TouchableOpacity, StyleSheet, ActivityIndicator, Image, Dimensions } from 'react-native';
+import React, { useEffect, useState, useMemo, useCallback } from 'react';
+import { View, Text, SectionList, TouchableOpacity, StyleSheet, ActivityIndicator, Dimensions } from 'react-native';
+import { Image as ExpoImage } from 'expo-image';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../supabase';
 import { useTheme } from '../ThemeContext';
 
@@ -8,10 +10,26 @@ const SCREEN_WIDTH = Dimensions.get('window').width;
 const COVER_WIDTH = SCREEN_WIDTH * 0.55;
 const COVER_HEIGHT = COVER_WIDTH * 1.38;
 
+// 🌟 优化 1：抽离并缓存列表子项
+const ArticleRow = React.memo(({ item, onPress, s }) => (
+  <TouchableOpacity
+    style={s.articleRow}
+    onPress={() => onPress(item.article_id)}
+    activeOpacity={0.6}
+  >
+    <View style={s.rowInner}>
+      <Text style={s.articleTitle}>{item.title}</Text>
+      {item.summary ? <Text style={s.summary} numberOfLines={2}>{item.summary}</Text> : null}
+    </View>
+  </TouchableOpacity>
+));
+
 export default function IssueScreen({ route, navigation }) {
   const { cw_num, title } = route.params;
   const { theme } = useTheme();
-  const s = makeStyles(theme);
+  
+  // 🌟 优化 2：缓存样式对象，仅在主题切换时重新生成
+  const s = useMemo(() => makeStyles(theme), [theme]);
   
   const [sections, setSections] = useState([]);
   const [issueMeta, setIssueMeta] = useState(null);
@@ -27,7 +45,19 @@ export default function IssueScreen({ route, navigation }) {
 
   useEffect(() => {
     async function fetchData() {
-      // 并发请求：同时获取本期封面信息和文章列表
+      // 🌟 先尝试从本地 AsyncStorage 读取缓存并立即渲染（实现秒开）
+      const cacheKey = `issue_data_${cw_num}`;
+      try {
+        const cachedStr = await AsyncStorage.getItem(cacheKey);
+        if (cachedStr) {
+          const { cachedIssue, cachedSections } = JSON.parse(cachedStr);
+          setIssueMeta(cachedIssue);
+          setSections(cachedSections);
+          setLoading(false);
+        }
+      } catch (e) {}
+
+      // 并发请求：同时获取本期封面信息和文章列表（走接口获取最新）
       const [issueRes, articlesRes] = await Promise.all([
         supabase
           .from('issues')
@@ -43,8 +73,12 @@ export default function IssueScreen({ route, navigation }) {
           .order('article_order', { ascending: true })
       ]);
 
+      let newSections = sections;
+      let newIssueMeta = issueMeta;
+
       if (issueRes.data) {
-        setIssueMeta(issueRes.data);
+        newIssueMeta = issueRes.data;
+        setIssueMeta(newIssueMeta);
       }
 
       if (articlesRes.data) {
@@ -54,58 +88,77 @@ export default function IssueScreen({ route, navigation }) {
           acc[section].push(curr);
           return acc;
         }, {});
-        setSections(Object.keys(grouped).map(key => ({ title: key, data: grouped[key] })));
+        newSections = Object.keys(grouped).map(key => ({ title: key, data: grouped[key] }));
+        setSections(newSections);
       }
       
+      // 🌟 数据全部解析完后，存入缓存供下次秒开
+      if (newSections.length > 0) {
+        try {
+          await AsyncStorage.setItem(cacheKey, JSON.stringify({
+            cachedIssue: newIssueMeta, 
+            cachedSections: newSections 
+          }));
+        } catch (e) {}
+      }
+
       setLoading(false);
     }
     fetchData();
   }, [cw_num]);
 
-  if (loading) return <ActivityIndicator color={theme.brand} style={{ flex: 1, backgroundColor: theme.bg }} />;
+  const handleArticlePress = useCallback((articleId) => {
+    navigation.navigate('Article', { articleId });
+  }, [navigation]);
 
-  // 🌟 顶部封面组件
-  const renderHeader = () => {
+  // 🌟 优化 3：使用 useCallback 缓存渲染函数
+  const renderHeader = useCallback(() => {
     if (!issueMeta?.cover_image) return null;
     return (
       <View style={s.headerContainer}>
         <View style={s.coverWrap}>
-          <Image source={{ uri: issueMeta.cover_image }} style={s.coverImage} resizeMode="cover" />
+          <ExpoImage 
+            source={{ uri: issueMeta.cover_image }} 
+            style={s.coverImage} 
+            contentFit="cover"
+            cachePolicy="disk"
+            transition={500} // 🔥 关键！添加 0.5s 原生级淡入淡出过渡动画
+          />
         </View>
         <Text style={s.metaTitle}>第 {issueMeta.issue_num} 期</Text>
         <Text style={s.metaDate}>{issueMeta.publish_date}</Text>
       </View>
     );
-  };
+  }, [issueMeta, s]);
 
-  const renderItem = ({ item }) => (
-    <TouchableOpacity
-      style={s.articleRow}
-      onPress={() => navigation.navigate('Article', { articleId: item.article_id })}
-      activeOpacity={0.6}
-    >
-      <View style={s.rowInner}>
-        <Text style={s.articleTitle}>{item.title}</Text>
-        {item.summary ? <Text style={s.summary} numberOfLines={2}>{item.summary}</Text> : null}
-      </View>
-    </TouchableOpacity>
-  );
+  const renderItem = useCallback(({ item }) => (
+    <ArticleRow item={item} onPress={handleArticlePress} s={s} />
+  ), [handleArticlePress, s]);
+
+  const renderSectionHeader = useCallback(({ section: { title, data } }) => (
+    <View style={s.sectionHeader}>
+      <Text style={s.sectionTitle}>{title}</Text>
+      <Text style={s.sectionCount}>{data.length} 篇</Text>
+    </View>
+  ), [s]);
+
+  if (loading) return <ActivityIndicator color={theme.brand} style={{ flex: 1, backgroundColor: theme.bg }} />;
 
   return (
     <SectionList
       ListHeaderComponent={renderHeader} // 🌟 将封面作为列表的头部注入
       sections={sections}
-      keyExtractor={(item) => item.article_id}
+      keyExtractor={(item) => String(item.article_id)}
       renderItem={renderItem}
-      renderSectionHeader={({ section: { title, data } }) => (
-        <View style={s.sectionHeader}>
-          <Text style={s.sectionTitle}>{title}</Text>
-          <Text style={s.sectionCount}>{data.length} 篇</Text>
-        </View>
-      )}
+      renderSectionHeader={renderSectionHeader}
       stickySectionHeadersEnabled={false}
       contentContainerStyle={s.container}
       showsVerticalScrollIndicator={false}
+      // 🌟 优化 4：补全 SectionList 内存回收与性能属性
+      removeClippedSubviews={true} // 🌟 必须开启：防止不可见元素占用内存
+      initialNumToRender={8}
+      maxToRenderPerBatch={8}
+      windowSize={5}
     />
   );
 }
