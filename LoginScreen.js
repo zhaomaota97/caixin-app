@@ -18,15 +18,47 @@ const BRAND_JS = `
   try {
     var LOGO = 'https://focus.beer/app/caixin/logo.png';
     document.title = '看财新';
-    var fix = function () {
+
+    // 隐藏 Logto 的 "Powered by" 页脚（类名 logto_signature 是它的稳定全局类）
+    var CSS = '.logto_signature{display:none!important}';
+    function addCss() {
+      if (document.getElementById('focus-brand-css')) return;
+      var st = document.createElement('style');
+      st.id = 'focus-brand-css';
+      st.textContent = CSS;
+      (document.head || document.documentElement).appendChild(st);
+    }
+
+    function hideSignature() {
+      var els = document.querySelectorAll('.logto_signature');
+      for (var i = 0; i < els.length; i++) {
+        // 必须用内联 !important：Logto 自己的样式表也带 !important
+        els[i].style.setProperty('display', 'none', 'important');
+      }
+      // 兜底：类名变了就按文本找
+      if (!els.length) {
+        var nodes = document.querySelectorAll('div, a, span');
+        for (var j = 0; j < nodes.length; j++) {
+          var t = (nodes[j].textContent || '').trim();
+          if (t.indexOf('Powered by') === 0 && t.length < 40) {
+            nodes[j].style.setProperty('display', 'none', 'important');
+          }
+        }
+      }
+    }
+
+    function fix() {
+      addCss();
+      hideSignature();
       var im = document.querySelector('img[alt="app logo"]');
-      if (!im) return;
-      if (im.getAttribute('data-focus-brand') === '1') return;
-      im.setAttribute('data-focus-brand', '1');
-      im.src = LOGO;
-      im.style.height = '40px';
-      im.style.width = 'auto';
-    };
+      if (im && im.getAttribute('data-focus-brand') !== '1') {
+        im.setAttribute('data-focus-brand', '1');
+        im.src = LOGO;
+        im.style.height = '40px';
+        im.style.width = 'auto';
+      }
+    }
+
     fix();
     try {
       new MutationObserver(fix).observe(document.documentElement, {
