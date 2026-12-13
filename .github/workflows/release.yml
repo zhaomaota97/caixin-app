@@ -123,10 +123,19 @@ jobs:
         run: |
           set -euo pipefail
           HOST="$(cat ~/.deploy_host)"; USER="$(cat ~/.deploy_user)"
-          # 原子发布：先临时文件再 mv
-          scp -i ~/.ssh/deploy_key -o IdentitiesOnly=yes caixin-app.apk "$USER@$HOST:/srv/stack/focus-website/download/.caixin-app.apk.tmp"
+          VC=$(node -p "require('./app.json').expo.android.versionCode")
+          VN=$(node -p "require('./app.json').expo.version")
+          SIZE=$(stat -c %s caixin-app.apk)
+          SHA=$(sha256sum caixin-app.apk | awk '{print $1}')
+          BUILT_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          # 版本化的不可变文件名：缓存/断点续传永远无法串味
+          scp -i ~/.ssh/deploy_key -o IdentitiesOnly=yes caixin-app.apk "$USER@$HOST:/srv/stack/focus-website/download/.caixin-app-v$VC.apk.tmp"
           ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes "$USER@$HOST" \
-            'cd /srv/stack/focus-website/download && chmod 644 .caixin-app.apk.tmp && mv -f .caixin-app.apk.tmp caixin-app.apk && ls -lh caixin-app.apk'
+            "cd /srv/stack/focus-website/download && chmod 644 .caixin-app-v$VC.apk.tmp && mv -f .caixin-app-v$VC.apk.tmp caixin-app-v$VC.apk && \
+             ln -sfn caixin-app-v$VC.apk caixin-app.apk && \
+             printf '{\"app\":\"caixin\",\"versionName\":\"%s\",\"versionCode\":%s,\"file\":\"caixin-app-v%s.apk\",\"size\":%s,\"sha256\":\"%s\",\"builtAt\":\"%s\"}\n' \
+               '$VN' '$VC' '$VC' '$SIZE' '$SHA' '$BUILT_AT' > caixin-version.json.tmp && mv -f caixin-version.json.tmp caixin-version.json && \
+             ls -l caixin-app.apk caixin-app-v$VC.apk caixin-version.json && cat caixin-version.json"
 
       - name: 发布 OTA 到更新服务器
         run: |
