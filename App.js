@@ -10,7 +10,6 @@ import IssueScreen from './screens/IssueScreen';
 import ArticleScreen from './screens/ArticleScreen';
 import LoginScreen from './LoginScreen';
 import { restoreSession } from './auth';
-import DebugPill from './DebugPill';
 
 const Stack = createNativeStackNavigator();
 
@@ -73,7 +72,6 @@ function Root() {
     return (
       <View style={[s.boot, { backgroundColor: theme.bg }]}>
         <ActivityIndicator color={theme.brand} />
-        <DebugPill />
       </View>
     );
   }
@@ -82,7 +80,6 @@ function Root() {
     return (
       <View style={s.fill}>
         <LoginScreen onLoggedIn={() => setPhase('ready')} />
-        <DebugPill />
       </View>
     );
   }
@@ -91,7 +88,6 @@ function Root() {
     <AuthContext.Provider value={{ onUnauthorized }}>
       <View style={s.fill}>
         <AppNavigator />
-        <DebugPill />
       </View>
     </AuthContext.Provider>
   );
