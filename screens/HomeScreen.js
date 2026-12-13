@@ -5,7 +5,7 @@ import {
 } from 'react-native';
 import { Image as ExpoImage } from 'expo-image';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { supabase } from '../supabase';
+import { listIssues, searchArticles } from '../api';
 import { useTheme } from '../ThemeContext';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
@@ -144,17 +144,12 @@ export default function HomeScreen({ navigation }) {
     if (isLoadingRef.current) return;
     isLoadingRef.current = true;
     setLoading(true);
-    const from = pageIndex * PAGE_SIZE;
-    let q = supabase
-      .from('issues')
-      .select('cw_num, title, publish_date, cover_image, issue_num')
-      .not('issue_num', 'is', null)
-      .not('cover_image', 'is', null)
-      .gt('issue_num', 0)
-      .order('issue_num', { ascending: false })
-      .range(from, from + PAGE_SIZE - 1);
-    if (year && year !== '全部') q = q.eq('year', parseInt(year, 10));
-    const { data } = await q;
+    let data = null;
+    try {
+      data = await listIssues({ page: pageIndex, pageSize: PAGE_SIZE, year });
+    } catch (e) {
+      console.warn('[issues]', e.message);
+    }
     if (data) {
       setIssues(prev => pageIndex === 0 ? data : [...prev, ...data]);
       setHasMore(data.length === PAGE_SIZE);
@@ -219,15 +214,7 @@ export default function HomeScreen({ navigation }) {
     searchLoadingRef.current = true;
     setSearching(true);
     try {
-      const filter = `title.ilike.%${q}%,subtitle.ilike.%${q}%,summary.ilike.%${q}%,author.ilike.%${q}%`;
-      const { data, error } = await supabase
-        .from('articles')
-        .select('article_id, title, subtitle, summary, author, cw_num')
-        .or(filter)
-        .in('status', ['ok', 'pending'])
-        .order('cw_num', { ascending: false })
-        .range(offset, offset + SEARCH_PAGE - 1);
-      if (error) { console.error('[Search error]', error.message, error); }
+      const data = await searchArticles({ q: q.trim(), offset, limit: SEARCH_PAGE });
       if (data) {
         setSearchResults(prev => {
           const merged = offset === 0 ? data : [...prev, ...data];

@@ -1,5 +1,5 @@
-import React, { useEffect } from 'react';
-import { StatusBar, Platform, ToastAndroid, Alert } from 'react-native';
+import React, { useEffect, useState, useCallback, createContext } from 'react';
+import { StatusBar, Platform, ToastAndroid, Alert, View, ActivityIndicator, StyleSheet } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import * as Updates from 'expo-updates';
@@ -8,11 +8,16 @@ import { ThemeProvider, useTheme } from './ThemeContext';
 import HomeScreen from './screens/HomeScreen';
 import IssueScreen from './screens/IssueScreen';
 import ArticleScreen from './screens/ArticleScreen';
+import LoginScreen from './LoginScreen';
+import { restoreSession } from './auth';
 
 const Stack = createNativeStackNavigator();
 
+// 页面遇到 401 时可以调 onUnauthorized() 回到登录页
+export const AuthContext = createContext({ onUnauthorized: () => {} });
+
 function AppNavigator() {
-  const { theme, themeId } = useTheme();
+  const { theme } = useTheme();
   return (
     <>
       <StatusBar backgroundColor={theme.headerBg} barStyle="light-content" />
@@ -32,6 +37,46 @@ function AppNavigator() {
         </Stack.Navigator>
       </NavigationContainer>
     </>
+  );
+}
+
+function Root() {
+  const { theme } = useTheme();
+  // checking: 启动时恢复会话；login: 未登录；ready: 已登录
+  const [phase, setPhase] = useState('checking');
+
+  useEffect(() => {
+    let cancelled = false;
+    restoreSession()
+      .then((ok) => {
+        if (!cancelled) setPhase(ok ? 'ready' : 'login');
+      })
+      .catch(() => {
+        if (!cancelled) setPhase('login');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const onUnauthorized = useCallback(() => setPhase('login'), []);
+
+  if (phase === 'checking') {
+    return (
+      <View style={[s.boot, { backgroundColor: theme.bg }]}>
+        <ActivityIndicator color={theme.brand} />
+      </View>
+    );
+  }
+
+  if (phase === 'login') {
+    return <LoginScreen onLoggedIn={() => setPhase('ready')} />;
+  }
+
+  return (
+    <AuthContext.Provider value={{ onUnauthorized }}>
+      <AppNavigator />
+    </AuthContext.Provider>
   );
 }
 
@@ -63,8 +108,11 @@ export default function App() {
 
   return (
     <ThemeProvider>
-      <AppNavigator />
+      <Root />
     </ThemeProvider>
   );
 }
 
+const s = StyleSheet.create({
+  boot: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+});

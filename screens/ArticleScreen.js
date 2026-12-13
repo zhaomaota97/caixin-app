@@ -2,7 +2,7 @@ import React, { useEffect, useState, useMemo, useRef, useCallback } from 'react'
 import { View, ActivityIndicator, TextInput, TouchableOpacity, Text, StyleSheet } from 'react-native';
 import { WebView } from 'react-native-webview';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { supabase } from '../supabase';
+import { getArticle } from '../api';
 import { useTheme } from '../ThemeContext';
 
 export default function ArticleScreen({ route, navigation }) {
@@ -51,21 +51,21 @@ export default function ArticleScreen({ route, navigation }) {
       } catch (e) {}
 
       // 🌟 2. 只有在无缓存或其他必要情况下，才尝试发起网络请求
-      const { data, error } = await supabase
-        .from('articles')
-        .select('title, author, summary, lead_image_html, content_html')
-        .eq('article_id', articleId)
-        .single();
-        
+      let data = null;
+      try {
+        data = await getArticle(articleId);
+      } catch (e) {
+        console.warn('[article]', e.message);
+      }
+
       if (data) {
         setArticleData(data);
         // 🌟 3. 请求回来的完整数据异步写入缓存
         try {
           await AsyncStorage.setItem(cacheKey, JSON.stringify(data));
         } catch (e) {}
-      } else if (error && !hasRenderedCache) {
-        // 无网且没有缓存时的异常处理
-        console.error('Fetch article failed:', error);
+      } else if (!hasRenderedCache) {
+        console.warn('Fetch article failed and no cache');
       }
     }
     fetchContent();

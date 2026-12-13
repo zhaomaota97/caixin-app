@@ -1,0 +1,123 @@
+name: release
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+# 自建发布链路：GitHub Actions 构建 APK + 导出 OTA 包，直接传到 ECS（不经 EAS / Expo 云）
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: 安装依赖
+        run: npm ci --legacy-peer-deps --no-audit --no-fund
+
+      - name: 提升 versionCode
+        run: node scripts/bump-version.js
+
+      - name: 生成原生工程
+        run: npx expo prebuild --platform android --clean --no-install
+
+      - name: 注入签名配置
+        run: |
+          set -euo pipefail
+          printf '%s' "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > android/app/release.keystore
+          cat >> android/gradle.properties <<EOF
+          MYAPP_RELEASE_STORE_FILE=release.keystore
+          MYAPP_RELEASE_KEY_ALIAS=${{ secrets.ANDROID_KEY_ALIAS }}
+          MYAPP_RELEASE_STORE_PASSWORD=${{ secrets.ANDROID_STORE_PASSWORD }}
+          MYAPP_RELEASE_KEY_PASSWORD=${{ secrets.ANDROID_KEY_PASSWORD }}
+          EOF
+          python3 - <<'PY'
+          import pathlib
+          p = pathlib.Path('android/app/build.gradle')
+          src = p.read_text()
+          if 'signingConfigs {' not in src:
+              raise SystemExit('signingConfigs 未找到，Expo 模板可能变了')
+          src = src.replace(
+              'signingConfigs {',
+              '''signingConfigs {
+                  release {
+                      storeFile file(MYAPP_RELEASE_STORE_FILE)
+                      storePassword MYAPP_RELEASE_STORE_PASSWORD
+                      keyAlias MYAPP_RELEASE_KEY_ALIAS
+                      keyPassword MYAPP_RELEASE_KEY_PASSWORD
+                  }''',
+              1,
+          )
+          src = src.replace('signingConfig signingConfigs.debug', 'signingConfig signingConfigs.release', 1)
+          p.write_text(src)
+          print('signing config 注入完成')
+          PY
+
+      - name: 构建 release APK
+        run: |
+          set -euo pipefail
+          cd android
+          ./gradlew assembleRelease --no-daemon -q
+          cd ..
+          cp android/app/build/outputs/apk/release/app-release.apk caixin-app.apk
+          ls -lh caixin-app.apk
+
+      - name: 导出 OTA 包
+        run: |
+          set -euo pipefail
+          npx expo export --platform android --output-dir ota-dist
+          ls -R ota-dist | head -20
+          tar czf ota.tgz -C ota-dist .
+
+      - name: 配置 SSH
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          echo "${{ secrets.DEPLOY_HOST }}" > ~/.deploy_host
+          echo "${{ secrets.DEPLOY_USER }}" > ~/.deploy_user
+          HOST="$(cat ~/.deploy_host)"; USER="$(cat ~/.deploy_user)"
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new "$USER@$HOST" 'echo SSH OK'
+
+      - name: 上传 APK 到下载目录
+        run: |
+          set -euo pipefail
+          HOST="$(cat ~/.deploy_host)"; USER="$(cat ~/.deploy_user)"
+          scp -i ~/.ssh/deploy_key -o IdentitiesOnly=yes caixin-app.apk "$USER@$HOST:/srv/stack/focus-website/download/caixin-app.apk"
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes "$USER@$HOST" \
+            'chmod 644 /srv/stack/focus-website/download/caixin-app.apk && ls -lh /srv/stack/focus-website/download/'
+
+      - name: 发布 OTA 到更新服务器
+        run: |
+          set -euo pipefail
+          HOST="$(cat ~/.deploy_host)"; USER="$(cat ~/.deploy_user)"
+          scp -i ~/.ssh/deploy_key -o IdentitiesOnly=yes ota.tgz "$USER@$HOST:/tmp/ota.tgz"
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes "$USER@$HOST" '
+            set -euo pipefail
+            rm -rf /srv/updates/caixin/* 
+            tar xzf /tmp/ota.tgz -C /srv/updates/caixin
+            rm -f /tmp/ota.tgz
+            echo "OTA 文件数: $(find /srv/updates/caixin -type f | wc -l)"
+          '
+
+      - name: 校验线上更新清单
+        run: |
+          sleep 3
+          code=$(curl -s -o /tmp/manifest.json -w '%{http_code}' \
+            -H 'expo-platform: android' -H 'expo-runtime-version: 1.0.0' \
+            -H 'expo-protocol-version: 1' https://updates.focus.beer/manifest)
+          echo "manifest HTTP $code"
+          head -c 400 /tmp/manifest.json; echo
+          [ "$code" = "200" ] || { echo "::error::更新清单不可用"; exit 1; }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: caixin-app-apk
+          path: caixin-app.apk
+          retention-days: 14

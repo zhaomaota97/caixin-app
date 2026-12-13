@@ -2,7 +2,7 @@ import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import { View, Text, SectionList, TouchableOpacity, StyleSheet, ActivityIndicator, Dimensions } from 'react-native';
 import { Image as ExpoImage } from 'expo-image';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { supabase } from '../supabase';
+import { getIssue, getIssueArticles } from '../api';
 import { useTheme } from '../ThemeContext';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
@@ -58,31 +58,27 @@ export default function IssueScreen({ route, navigation }) {
       } catch (e) {}
 
       // 并发请求：同时获取本期封面信息和文章列表（走接口获取最新）
-      const [issueRes, articlesRes] = await Promise.all([
-        supabase
-          .from('issues')
-          .select('cover_image, publish_date, issue_num')
-          .eq('cw_num', cw_num)
-          .single(),
-        supabase
-          .from('articles')
-          .select('article_id, title, summary, section_name, section_order, article_order')
-          .eq('cw_num', cw_num)
-          .neq('status', 'no_link')
-          .order('section_order', { ascending: true })
-          .order('article_order', { ascending: true })
+      const [issueData, articleList] = await Promise.all([
+        getIssue(cw_num).catch((e) => {
+          console.warn('[issue]', e.message);
+          return null;
+        }),
+        getIssueArticles(cw_num).catch((e) => {
+          console.warn('[issue articles]', e.message);
+          return [];
+        }),
       ]);
 
       let newSections = sections;
       let newIssueMeta = issueMeta;
 
-      if (issueRes.data) {
-        newIssueMeta = issueRes.data;
+      if (issueData) {
+        newIssueMeta = issueData;
         setIssueMeta(newIssueMeta);
       }
 
-      if (articlesRes.data) {
-        const grouped = articlesRes.data.reduce((acc, curr) => {
+      if (articleList && articleList.length) {
+        const grouped = articleList.reduce((acc, curr) => {
           const section = curr.section_name || '其他';
           if (!acc[section]) acc[section] = [];
           acc[section].push(curr);

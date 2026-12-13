@@ -1,44 +1,45 @@
-{
-  "expo": {
-    "name": "看财新",
-    "slug": "caixin-app",
-    "version": "1.0.0",
-    "orientation": "portrait",
-    "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
-    "splash": {
-      "image": "./assets/splash.png",
-      "resizeMode": "cover",
-      "backgroundColor": "#0D1B3E"
-    },
-    "ios": {
-      "supportsTablet": true
-    },
-    "android": {
-      "package": "com.zhouyu.kancaixin",
-      "adaptiveIcon": {
-        "foregroundImage": "./assets/icon.png",
-        "backgroundColor": "#1E2967"
-      },
-      "splash": {
-        "image": "./assets/splash.png",
-        "resizeMode": "cover",
-        "backgroundColor": "#0D1B3E"
-      }
-    },
-    "web": {
-      "favicon": "./assets/favicon.png"
-    },
-    "extra": {
-      "eas": {
-        "projectId": "c7246ce4-3624-46ff-8e23-20903eeb858c"
-      }
-    },
-    "runtimeVersion": {
-      "policy": "appVersion"
-    },
-    "updates": {
-      "url": "https://u.expo.dev/c7246ce4-3624-46ff-8e23-20903eeb858c"
-    }
-  }
+﻿{
+    "expo":  {
+                 "name":  "看财新",
+                 "slug":  "caixin-app",
+                 "version":  "1.0.0",
+                 "orientation":  "portrait",
+                 "icon":  "./assets/icon.png",
+                 "userInterfaceStyle":  "light",
+                 "splash":  {
+                                "image":  "./assets/splash.png",
+                                "resizeMode":  "cover",
+                                "backgroundColor":  "#0D1B3E"
+                            },
+                 "ios":  {
+                             "supportsTablet":  true
+                         },
+                 "android":  {
+                                 "package":  "com.zhouyu.kancaixin",
+                                 "adaptiveIcon":  {
+                                                      "foregroundImage":  "./assets/icon.png",
+                                                      "backgroundColor":  "#1E2967"
+                                                  },
+                                 "splash":  {
+                                                "image":  "./assets/splash.png",
+                                                "resizeMode":  "cover",
+                                                "backgroundColor":  "#0D1B3E"
+                                            }
+                             },
+                 "web":  {
+                             "favicon":  "./assets/favicon.png"
+                         },
+                 "extra":  {
+
+                           },
+                 "runtimeVersion":  {
+                                        "policy":  "appVersion"
+                                    },
+                 "updates":  {
+                                 "url":  "https://updates.focus.beer",
+                                 "checkAutomatically":  "ON_LOAD",
+                                 "fallbackToCacheTimeout":  0
+                             },
+                 "scheme":  "com.zhouyu.kancaixin"
+             }
 }
