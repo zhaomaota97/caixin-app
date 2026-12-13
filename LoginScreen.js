@@ -1,5 +1,6 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, TouchableOpacity, ActivityIndicator, StyleSheet, Linking } from 'react-native';
+import * as Updates from 'expo-updates';
 import { useTheme } from './ThemeContext';
 import { useLogtoSession } from './auth';
 
@@ -31,6 +32,30 @@ export default function LoginScreen({ onLoggedIn }) {
   }, [ready, signIn]);
 
   const buttonLabel = busy ? '正在打开登录页…' : dismissed ? '重新登录' : '登录 / 注册';
+
+  // 手动检查 OTA：点一下就能确认更新链路是否通（自动检查每次启动也会跑）
+  const [updating, setUpdating] = useState(false);
+  const [updateMsg, setUpdateMsg] = useState('');
+  const checkUpdate = async () => {
+    if (updating) return;
+    setUpdating(true);
+    setUpdateMsg('');
+    try {
+      const res = await Updates.checkForUpdateAsync();
+      if (!res.isAvailable) {
+        setUpdateMsg('已是最新');
+      } else {
+        setUpdateMsg('下载中…');
+        await Updates.fetchUpdateAsync();
+        setUpdateMsg('已下载，重启生效');
+        Updates.reloadAsync();
+      }
+    } catch (e) {
+      setUpdateMsg(`失败：${e.message || e}`);
+    } finally {
+      setUpdating(false);
+    }
+  };
 
   return (
     <View style={[s.wrap, { backgroundColor: theme.bg }]}>
@@ -70,6 +95,19 @@ export default function LoginScreen({ onLoggedIn }) {
         <TouchableOpacity onPress={() => Linking.openURL('https://focus.beer/')}>
           <Text style={[s.link, { color: theme.brand }]}>了解 focus.beer →</Text>
         </TouchableOpacity>
+
+        {/* 版本 / OTA 状态：用来肉眼确认"更新到底有没有生效" */}
+        <View style={s.footRow}>
+          <Text style={[s.foot, { color: theme.subText }]}>
+            v{Updates.runtimeVersion || '1.0.0'} ·{' '}
+            {Updates.updateId ? `OTA ${Updates.updateId.slice(0, 8)}` : '内置包'}
+          </Text>
+          <TouchableOpacity onPress={checkUpdate} disabled={updating}>
+            <Text style={[s.foot, { color: theme.brand }]}>
+              {updating ? '检查中…' : updateMsg || '检查更新'}
+            </Text>
+          </TouchableOpacity>
+        </View>
       </View>
     </View>
   );
