@@ -1,127 +1,139 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, TouchableOpacity, ActivityIndicator, StyleSheet, Linking } from 'react-native';
+import { View, Text, TouchableOpacity, ActivityIndicator, StyleSheet } from 'react-native';
+import { WebView } from 'react-native-webview';
 import * as Updates from 'expo-updates';
 import { useTheme } from './ThemeContext';
-import { useLogtoSession } from './auth';
+import { useLogtoSession, CALLBACK_PREFIX } from './auth';
 
 /**
- * 未登录时的落地页：必须先登录才能看到任何内容（后端 API 也会 401）。
+ * 未登录时的界面 = **App 内直接加载 Logto 的登录页**（同一份页面，不是复刻）。
  *
- * 体验优化（方案 A）：
- * - 进页面后**自动**拉起一次登录（省掉一次点击），登录页用系统 Custom Tab 打开；
- * - 用户中途返回（未完成登录）时给出提示，并可一键重新打开；
- * - Android 侧 showInRecents=false，避免在多任务里留下浏览器条目。
+ * - 不再有「先看到一个自己的登录卡片、点了再跳浏览器」这一步；
+ * - WebView 拦截 com.zhouyu.kancaixin:/callback 拿 code，原生侧换 token；
+ * - 加载期间盖一层品牌骨架屏，避免白屏闪烁；
+ * - 兜底：WebView 打不开时可退回系统浏览器。
  */
 export default function LoginScreen({ onLoggedIn }) {
   const { theme } = useTheme();
-  const { signIn, busy, error, ready, done, dismissed } = useLogtoSession();
+  const { authUrl, ready, busy, error, done, finishWithRedirect, signInWithBrowser, clearError } =
+    useLogtoSession();
+
+  const [pageLoading, setPageLoading] = useState(true);
+  const [pageError, setPageError] = useState(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const handledRef = useRef(false);
 
   useEffect(() => {
     if (done && onLoggedIn) onLoggedIn();
   }, [done, onLoggedIn]);
 
-  // 只在首次挂载后自动打开一次；用户取消后不再自动弹（避免反复打扰）
-  const autoOpened = useRef(false);
-  useEffect(() => {
-    if (!ready || autoOpened.current) return;
-    autoOpened.current = true;
-    const timer = setTimeout(() => {
-      signIn();
-    }, 350);
-    return () => clearTimeout(timer);
-  }, [ready, signIn]);
-
-  const buttonLabel = busy ? '正在打开登录页…' : dismissed ? '重新登录' : '登录 / 注册';
-
-  // 手动检查 OTA：点一下就能确认更新链路是否通（自动检查每次启动也会跑）
-  const [updating, setUpdating] = useState(false);
-  const [updateMsg, setUpdateMsg] = useState('');
-  const checkUpdate = async () => {
-    if (updating) return;
-    setUpdating(true);
-    setUpdateMsg('');
-    try {
-      const res = await Updates.checkForUpdateAsync();
-      if (!res.isAvailable) {
-        setUpdateMsg('已是最新');
-      } else {
-        setUpdateMsg('下载中…');
-        await Updates.fetchUpdateAsync();
-        setUpdateMsg('已下载，重启生效');
-        Updates.reloadAsync();
-      }
-    } catch (e) {
-      setUpdateMsg(`失败：${e.message || e}`);
-    } finally {
-      setUpdating(false);
-    }
+  const handleCallback = (url) => {
+    if (!url || !url.startsWith(CALLBACK_PREFIX)) return false;
+    if (handledRef.current) return true;
+    handledRef.current = true;
+    finishWithRedirect(url);
+    return true;
   };
 
+  const onShouldStart = (req) => {
+    if (handleCallback(req.url)) return false; // 拦截自定义 scheme，不真的跳走
+    return true;
+  };
+
+  const onNavChange = (nav) => {
+    if (nav?.url) handleCallback(nav.url);
+  };
+
+  const retry = () => {
+    handledRef.current = false;
+    setPageError(null);
+    clearError();
+    setPageLoading(true);
+    setReloadKey((k) => k + 1);
+  };
+
+  const overlayVisible = !error && (busy || pageLoading);
+
   return (
-    <View style={[s.wrap, { backgroundColor: theme.bg }]}>
-      <View style={[s.card, { backgroundColor: theme.cardBg, borderColor: theme.border }]}>
-        <View style={[s.mark, { backgroundColor: theme.brand }]}>
-          <Text style={s.markText}>财</Text>
-        </View>
-        <Text style={[s.title, { color: theme.text }]}>看财新</Text>
-        <Text style={[s.sub, { color: theme.subText }]}>
-          财新周刊 850+ 期、近 3 万篇报道{'\n'}登录后即可阅读全文
-        </Text>
+    <View style={[s.root, { backgroundColor: theme.bg }]}>
+      {ready && authUrl && !error ? (
+        <WebView
+          key={reloadKey}
+          source={{ uri: authUrl }}
+          onShouldStartLoadWithRequest={onShouldStart}
+          onNavigationStateChange={onNavChange}
+          onLoadStart={() => setPageLoading(true)}
+          onLoadEnd={() => setPageLoading(false)}
+          onError={(e) => {
+            // 某些 Android WebView 对自定义 scheme 不触发 shouldStartLoad，
+            // 而是报 ERR_UNKNOWN_URL_SCHEME；这里兜住，当成回调处理
+            const failedUrl = e?.nativeEvent?.url;
+            if (failedUrl && handleCallback(failedUrl)) return;
+            setPageLoading(false);
+            setPageError(e?.nativeEvent?.description || '登录页加载失败');
+          }}
+          onHttpError={(e) => {
+            setPageLoading(false);
+            setPageError(`登录页返回 ${e?.nativeEvent?.statusCode}`);
+          }}
+          originWhitelist={['*']}
+          javaScriptEnabled
+          domStorageEnabled
+          sharedCookiesEnabled
+          thirdPartyCookiesEnabled
+          setSupportMultipleWindows={false}
+          style={{ flex: 1, backgroundColor: theme.bg }}
+        />
+      ) : null}
 
-        <TouchableOpacity
-          style={[s.btn, { backgroundColor: theme.brand }, (!ready || busy) && { opacity: 0.6 }]}
-          onPress={signIn}
-          disabled={!ready || busy}
-          activeOpacity={0.85}
-        >
-          {busy ? (
-            <ActivityIndicator color="#fff" />
-          ) : (
-            <Text style={s.btnText}>{buttonLabel}</Text>
-          )}
-        </TouchableOpacity>
-
-        {dismissed && !error ? (
-          <Text style={[s.hint, { color: theme.subText }]}>
-            登录未完成。点上面的按钮重新打开登录页。
+      {/* 加载/换 token 期间盖住的骨架屏（有品牌感，不是白屏） */}
+      {overlayVisible ? (
+        <View style={[s.overlay, { backgroundColor: theme.bg }]} pointerEvents="none">
+          <View style={[s.mark, { backgroundColor: theme.brand }]}>
+            <Text style={s.markText}>财</Text>
+          </View>
+          <Text style={[s.overlayTitle, { color: theme.text }]}>看财新</Text>
+          <Text style={[s.overlaySub, { color: theme.subText }]}>
+            {busy ? '正在完成登录…' : '正在加载登录页…'}
           </Text>
-        ) : null}
+          <ActivityIndicator color={theme.brand} style={{ marginTop: 18 }} />
+        </View>
+      ) : null}
 
-        {error ? <Text style={s.err}>{error}</Text> : null}
+      {/* 出错：重试 / 回退浏览器 */}
+      {error || pageError ? (
+        <View style={[s.overlay, { backgroundColor: theme.bg }]}>
+          <View style={[s.mark, { backgroundColor: theme.brand, opacity: 0.9 }]}>
+            <Text style={s.markText}>财</Text>
+          </View>
+          <Text style={[s.overlayTitle, { color: theme.text }]}>登录页没能打开</Text>
+          <Text style={[s.err, { color: theme.subText }]}>{error || pageError}</Text>
 
-        <Text style={[s.hint, { color: theme.subText }]}>
-          与 focus.beer 其他应用共用同一套账号，{'\n'}支持手机验证码登录。
-        </Text>
-        <TouchableOpacity onPress={() => Linking.openURL('https://focus.beer/')}>
-          <Text style={[s.link, { color: theme.brand }]}>了解 focus.beer →</Text>
-        </TouchableOpacity>
+          <TouchableOpacity style={[s.btn, { backgroundColor: theme.brand }]} onPress={retry}>
+            <Text style={s.btnText}>重试</Text>
+          </TouchableOpacity>
 
-        {/* 版本 / OTA 状态：用来肉眼确认"更新到底有没有生效" */}
-        <View style={s.footRow}>
+          <TouchableOpacity onPress={signInWithBrowser} style={s.linkBtn}>
+            <Text style={[s.linkText, { color: theme.brand }]}>改用系统浏览器登录</Text>
+          </TouchableOpacity>
+
           <Text style={[s.foot, { color: theme.subText }]}>
             v{Updates.runtimeVersion || '1.0.0'} ·{' '}
             {Updates.updateId ? `OTA ${Updates.updateId.slice(0, 8)}` : '内置包'}
           </Text>
-          <TouchableOpacity onPress={checkUpdate} disabled={updating}>
-            <Text style={[s.foot, { color: theme.brand }]}>
-              {updating ? '检查中…' : updateMsg || '检查更新'}
-            </Text>
-          </TouchableOpacity>
         </View>
-      </View>
+      ) : null}
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  wrap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28 },
-  card: {
-    width: '100%',
-    maxWidth: 380,
-    borderRadius: 28,
-    borderWidth: 1,
-    padding: 28,
+  root: { flex: 1 },
+  overlay: {
+    ...StyleSheet.absoluteFillObject,
     alignItems: 'center',
+    justifyContent: 'center',
+    padding: 32,
   },
   mark: {
     width: 64,
@@ -129,20 +141,23 @@ const s = StyleSheet.create({
     borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 16,
+    marginBottom: 18,
   },
   markText: { color: '#fff', fontSize: 30, fontWeight: '800' },
-  title: { fontSize: 26, fontWeight: '800', marginBottom: 8 },
-  sub: { fontSize: 13.5, lineHeight: 21, textAlign: 'center', marginBottom: 24 },
+  overlayTitle: { fontSize: 22, fontWeight: '800', letterSpacing: 1 },
+  overlaySub: { marginTop: 8, fontSize: 13.5, opacity: 0.65 },
   btn: {
-    width: '100%',
-    height: 50,
-    borderRadius: 25,
+    marginTop: 22,
+    minWidth: 180,
     alignItems: 'center',
     justifyContent: 'center',
+    paddingVertical: 14,
+    paddingHorizontal: 28,
+    borderRadius: 16,
   },
-  btnText: { color: '#fff', fontSize: 16, fontWeight: '700' },
-  err: { color: '#d33', fontSize: 12.5, marginTop: 12, textAlign: 'center' },
-  hint: { fontSize: 11.5, lineHeight: 18, textAlign: 'center', marginTop: 22 },
-  link: { fontSize: 13, fontWeight: '600', marginTop: 10 },
+  btnText: { color: '#fff', fontSize: 15.5, fontWeight: '800', letterSpacing: 0.5 },
+  linkBtn: { marginTop: 16, padding: 8 },
+  linkText: { fontSize: 13.5, fontWeight: '700' },
+  err: { marginTop: 10, fontSize: 13, textAlign: 'center', lineHeight: 20, opacity: 0.75 },
+  foot: { position: 'absolute', bottom: 28, fontSize: 11.5, opacity: 0.5 },
 });
