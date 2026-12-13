@@ -80,17 +80,19 @@ function Root() {
 
   if (phase === 'login') {
     return (
-      <>
+      <View style={s.fill}>
         <LoginScreen onLoggedIn={() => setPhase('ready')} />
         <DebugPill />
-      </>
+      </View>
     );
   }
 
   return (
     <AuthContext.Provider value={{ onUnauthorized }}>
-      <AppNavigator />
-      <DebugPill />
+      <View style={s.fill}>
+        <AppNavigator />
+        <DebugPill />
+      </View>
     </AuthContext.Provider>
   );
 }
@@ -124,4 +126,5 @@ export default function App() {
 
 const s = StyleSheet.create({
   boot: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  fill: { flex: 1 },
 });

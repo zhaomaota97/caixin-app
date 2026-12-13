@@ -79,6 +79,9 @@ const PROBE_JS = `
         kids: (b.children || []).length,
         txt: txt,
         ready: document.readyState,
+        vh: window.innerHeight,
+        vw: window.innerWidth,
+        dpr: window.devicePixelRatio,
       }));
     } catch (e) {
       window.ReactNativeWebView.postMessage('probe-error:' + e.message);
