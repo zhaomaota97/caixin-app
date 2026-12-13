@@ -6,6 +6,42 @@ import { useTheme } from './ThemeContext';
 import { useLogtoSession, CALLBACK_PREFIX } from './auth';
 
 /**
+ * Logto 登录页的品牌替换脚本。
+ *
+ * Logto 的登录页默认展示它自己的 wordmark（logto.io/logo.svg），
+ * 我们在 App 的 WebView 里把它换成「看财新」的 logo，并改掉页面标题。
+ * 只作用于 App 内的 WebView，不影响 focus.beer 官网自己的登录页。
+ * 用 MutationObserver 兜住 SPA 内的路由切换（登录 ↔ 注册）。
+ */
+const BRAND_JS = `
+(function () {
+  try {
+    var LOGO = 'https://focus.beer/app/caixin/logo.png';
+    document.title = '看财新';
+    var fix = function () {
+      var im = document.querySelector('img[alt="app logo"]');
+      if (!im) return;
+      if (im.getAttribute('data-focus-brand') === '1') return;
+      im.setAttribute('data-focus-brand', '1');
+      im.src = LOGO;
+      im.style.height = '40px';
+      im.style.width = 'auto';
+    };
+    fix();
+    try {
+      new MutationObserver(fix).observe(document.documentElement, {
+        childList: true, subtree: true, attributes: true,
+      });
+    } catch (e) {}
+    setTimeout(fix, 600);
+    setTimeout(fix, 1800);
+    setTimeout(fix, 3500);
+  } catch (e) {}
+})();
+true;
+`;
+
+/**
  * 未登录时的界面 = **App 内直接加载 Logto 的登录页**（同一份页面，不是复刻）。
  *
  * - 不再有「先看到一个自己的登录卡片、点了再跳浏览器」这一步；
@@ -77,6 +113,7 @@ export default function LoginScreen({ onLoggedIn }) {
             setPageError(`登录页返回 ${e?.nativeEvent?.statusCode}`);
           }}
           originWhitelist={['*']}
+          injectedJavaScript={BRAND_JS}
           javaScriptEnabled
           domStorageEnabled
           sharedCookiesEnabled
