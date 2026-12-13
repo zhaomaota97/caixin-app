@@ -1,4 +1,4 @@
-﻿import { getSecure, setSecure } from './storage';
+import { getSecure, setSecure } from './storage';
 import { API_BASE, API_RESOURCE, DISCOVERY, LOGTO_CLIENT_ID } from './config';
 
 const TOKEN_KEY = 'focus_access_token';
