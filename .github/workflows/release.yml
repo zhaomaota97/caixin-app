@@ -110,13 +110,23 @@ jobs:
           HOST="$(cat ~/.deploy_host)"; USER="$(cat ~/.deploy_user)"
           ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new "$USER@$HOST" 'echo SSH OK'
 
+      - name: 校验 APK（签名 + 大小）
+        run: |
+          set -euo pipefail
+          size=$(stat -c %s caixin-app.apk)
+          echo "APK 大小: $size bytes"
+          [ "$size" -gt 5000000 ] || { echo "::error::APK 太小（$size），疑似构建异常"; exit 1; }
+          grep -qa "APK Sig Block 42" caixin-app.apk || { echo "::error::APK 未签名（缺少 APK Sig Block 42）"; exit 1; }
+          unzip -l caixin-app.apk >/dev/null || { echo "::error::APK 不是有效 ZIP"; exit 1; }
+
       - name: 上传 APK 到下载目录
         run: |
           set -euo pipefail
           HOST="$(cat ~/.deploy_host)"; USER="$(cat ~/.deploy_user)"
-          scp -i ~/.ssh/deploy_key -o IdentitiesOnly=yes caixin-app.apk "$USER@$HOST:/srv/stack/focus-website/download/caixin-app.apk"
+          # 原子发布：先临时文件再 mv
+          scp -i ~/.ssh/deploy_key -o IdentitiesOnly=yes caixin-app.apk "$USER@$HOST:/srv/stack/focus-website/download/.caixin-app.apk.tmp"
           ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes "$USER@$HOST" \
-            'chmod 644 /srv/stack/focus-website/download/caixin-app.apk && ls -lh /srv/stack/focus-website/download/'
+            'cd /srv/stack/focus-website/download && chmod 644 .caixin-app.apk.tmp && mv -f .caixin-app.apk.tmp caixin-app.apk && ls -lh caixin-app.apk'
 
       - name: 发布 OTA 到更新服务器
         run: |
