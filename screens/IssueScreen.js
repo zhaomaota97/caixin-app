@@ -4,11 +4,8 @@ import { Image as ExpoImage } from 'expo-image';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getIssue, getIssueArticles } from '../api';
 import { useTheme } from '../ThemeContext';
+import { useResponsive, centeredContent } from '../responsive';
 
-const SCREEN_WIDTH = Dimensions.get('window').width;
-// 设定封面图的宽度为屏幕宽度的 55%，保持经典的 1:1.38 杂志比例
-const COVER_WIDTH = SCREEN_WIDTH * 0.55;
-const COVER_HEIGHT = COVER_WIDTH * 1.38;
 
 // 🌟 优化 1：抽离并缓存列表子项
 const ArticleRow = React.memo(({ item, onPress, s }) => (
@@ -29,7 +26,12 @@ export default function IssueScreen({ route, navigation }) {
   const { theme } = useTheme();
   
   // 🌟 优化 2：缓存样式对象，仅在主题切换时重新生成
-  const s = useMemo(() => makeStyles(theme), [theme]);
+    const layout = useResponsive();
+  // 手机：屏宽 55%（保持原有视觉）；平板：按内容区 ~34% 且不超过 340，避免封面过大
+  const coverWidth = layout.isTablet
+    ? Math.min(340, Math.round(layout.contentWidth * 0.34))
+    : Math.round(layout.width * 0.55);
+  const s = useMemo(() => makeStyles(theme, { ...layout, coverWidth }), [theme, layout, coverWidth]);
   
   const [sections, setSections] = useState([]);
   const [issueMeta, setIssueMeta] = useState(null);
@@ -148,7 +150,7 @@ export default function IssueScreen({ route, navigation }) {
       renderItem={renderItem}
       renderSectionHeader={renderSectionHeader}
       stickySectionHeadersEnabled={false}
-      contentContainerStyle={s.container}
+      contentContainerStyle={centeredContent(layout, s.container)}
       showsVerticalScrollIndicator={false}
       // 🌟 优化 4：补全 SectionList 内存回收与性能属性
       removeClippedSubviews={true} // 🌟 必须开启：防止不可见元素占用内存
@@ -159,7 +161,7 @@ export default function IssueScreen({ route, navigation }) {
   );
 }
 
-function makeStyles(theme) {
+function makeStyles(theme, layout) {
   return StyleSheet.create({
     container: { backgroundColor: theme.bg, paddingBottom: 50 },
     
@@ -171,8 +173,8 @@ function makeStyles(theme) {
       backgroundColor: theme.bg,
     },
     coverWrap: {
-      width: COVER_WIDTH,
-      height: COVER_HEIGHT,
+      width: layout.coverWidth,
+      height: Math.round(layout.coverWidth * 1.38),
       borderRadius: 6,
       backgroundColor: theme.border,
       marginBottom: 24,

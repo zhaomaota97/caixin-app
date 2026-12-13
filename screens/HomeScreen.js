@@ -7,10 +7,8 @@ import { Image as ExpoImage } from 'expo-image';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { listIssues, searchArticles } from '../api';
 import { useTheme } from '../ThemeContext';
+import { useResponsive, centeredContent } from '../responsive';
 
-const SCREEN_WIDTH = Dimensions.get('window').width;
-const ITEM_WIDTH = (SCREEN_WIDTH - 36) / 2;
-const ITEM_HEIGHT = ITEM_WIDTH * 1.38;
 const PAGE_SIZE = 12;
 const SEARCH_PAGE = 20;
 const YEARS = ['全部','2026','2025','2024','2023','2022','2021','2020','2019','2018','2017','2016','2015','2014'];
@@ -73,7 +71,8 @@ export default function HomeScreen({ navigation }) {
   const { theme, themeId, setThemeId, THEMES } = useTheme();
   
   // 🌟 优化 4：缓存样式对象，仅在主题切换时重新生成
-  const s = useMemo(() => makeStyles(theme), [theme]);
+  const layout = useResponsive();
+  const s = useMemo(() => makeStyles(theme, layout), [theme, layout]);
 
   const [issues, setIssues] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -285,13 +284,16 @@ export default function HomeScreen({ navigation }) {
   const renderIssueList = useMemo(() => (
     <FlatList
       ref={issuesListRef}
-      key="issues"
+      key={`issues-${layout.columns}`}
       data={issues}
       keyExtractor={(item) => String(item.cw_num)}
       renderItem={renderIssue}
-      numColumns={2}
-      columnWrapperStyle={s.row}
-      contentContainerStyle={s.listContent}
+      numColumns={layout.columns}
+      columnWrapperStyle={[
+        { paddingHorizontal: layout.padding, gap: layout.gutter, marginBottom: 24 },
+        layout.columns === 1 && { justifyContent: 'center' },
+      ]}
+      contentContainerStyle={centeredContent(layout, s.listContent)}
       refreshControl={
         <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.brand} colors={[theme.brand]} />
       }
@@ -403,7 +405,7 @@ export default function HomeScreen({ navigation }) {
               maxToRenderPerBatch={8}
               windowSize={3}
               keyboardDismissMode="on-drag" // 🌟 滚动时自动收起键盘
-              contentContainerStyle={{ paddingBottom: 30 }}
+              contentContainerStyle={centeredContent(layout, { paddingBottom: 30 })}
               ListHeaderComponent={
                 <Text style={s.searchCount}>
                   {searchResults.length > 0
@@ -454,7 +456,7 @@ export default function HomeScreen({ navigation }) {
   );
 }
 
-function makeStyles(theme) {
+function makeStyles(theme, layout) {
   return StyleSheet.create({
     root: { flex: 1, backgroundColor: theme.bg },
     searchWrap: {
@@ -496,10 +498,9 @@ function makeStyles(theme) {
     tabActiveText: { 
       fontSize: 22, color: theme.text, fontWeight: '900', letterSpacing: 0,
     },
-    row: { paddingHorizontal: 12, gap: 12, marginBottom: 24 },
-    card: { width: ITEM_WIDTH },
+    card: { width: layout.itemWidth },
     coverWrap: {
-      width: ITEM_WIDTH, height: ITEM_HEIGHT,
+      width: layout.itemWidth, height: layout.itemHeight,
       borderRadius: 6, overflow: 'hidden', backgroundColor: theme.border,
       // 🌟 移除 Android 的 elevation，避免因为大量列表项生成离屏的阴影缓冲区导致 HeapIntBuffer 内存溢出
       shadowColor: '#000', shadowOpacity: 0.12,

@@ -322,6 +322,19 @@ export default function ArticleScreen({ route, navigation }) {
       line-height: 1.4; margin: 0 0 16px;
       color: ${txtColor};
     }
+    /* 平板：正文限宽居中、字号略放大；手机（<600px）完全不受影响 */
+    @media (min-width: 600px) {
+      body {
+        max-width: 760px; margin: 0 auto;
+        padding: 36px 32px 120px;
+        font-size: 18px; line-height: 1.9;
+      }
+      h1 { font-size: 31px; }
+    }
+    @media (min-width: 900px) {
+      body { max-width: 820px; font-size: 18.5px; }
+      h1 { font-size: 33px; }
+    }
     .meta {
       display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
       padding-bottom: 20px; margin-bottom: 28px;
