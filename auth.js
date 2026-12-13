@@ -163,3 +163,45 @@ export async function signOut() {
   }
   await clearTokens();
 }
+
+// ── 原生登录（走我们的后端 → Logto Experience API，不跳浏览器、不嵌 WebView）──
+
+const AUTH_API = 'https://caixin.focus.beer/api/auth';
+
+async function postJson(path, payload) {
+  const res = await fetch(`${AUTH_API}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(json.detail || json.error || `请求失败: ${res.status}`);
+  return json;
+}
+
+function persist(tokens) {
+  return saveTokens({
+    accessToken: tokens.access_token,
+    refreshToken: tokens.refresh_token,
+    expiresAt: Date.now() + (tokens.expires_in || 3600) * 1000,
+  });
+}
+
+/** 账号密码登录 */
+export async function loginWithPassword(identifier, password, identifierType = 'username') {
+  const tokens = await postJson('/password/login', { identifier, password, identifierType });
+  await persist(tokens);
+  return tokens;
+}
+
+/** 发送短信验证码 */
+export async function sendSmsCode(phone) {
+  return postJson('/sms/send', { phone });
+}
+
+/** 校验短信验证码并登录 */
+export async function verifySmsCode(flowId, code) {
+  const tokens = await postJson('/sms/verify', { flowId, code });
+  await persist(tokens);
+  return tokens;
+}
