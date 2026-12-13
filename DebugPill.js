@@ -2,28 +2,22 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 
 /**
- * 临时调试条：OTA 推下去后，无论界面渲染成什么样，它都会显示在最上层，
- * 用来判断 JS 是否在跑、卡在哪个状态。定位完成后删掉。
+ * 临时调试条：把关键状态显示在最上层，定位白屏问题用。
+ * 定位完成后删除（连同 App.js / LoginScreen.js 里的 __DBG 埋点）。
  */
 export default function DebugPill() {
-  const [text, setText] = useState('waiting'); 
+  const [lines, setLines] = useState([]);
 
   useEffect(() => {
     const tick = () => {
       const d = globalThis.__DBG || {};
-      setText(
-        [
-          `phase=${d.phase ?? '-'}`,
-          `restore=${d.restore ?? '-'}`,
-          `ready=${d.ready ?? '-'}`,
-          `url=${d.authUrl ?? '-'}`,
-          `busy=${d.busy ?? '-'}`,
-          `loading=${d.pageLoading ?? '-'}`,
-          d.err ? `ERR=${String(d.err).slice(0, 80)}` : '',
-        ]
-          .filter(Boolean)
-          .join(' '),
-      );
+      const out = [];
+      out.push(`phase=${d.phase ?? '-'} ready=${d.ready ?? '-'} busy=${d.busy ?? '-'} load=${d.pageLoading ?? '-'}`);
+      if (d.authUrl) out.push(`url=${String(d.authUrl).slice(0, 78)}`);
+      if (d.ev) out.push(`ev=${d.ev} prog=${d.prog ?? '-'}`);
+      if (d.wv) out.push(`wv=${String(d.wv).slice(0, 150)}`);
+      if (d.err) out.push(`ERR=${String(d.err).slice(0, 80)}`);
+      setLines(out);
     };
     tick();
     const id = setInterval(tick, 600);
@@ -32,9 +26,11 @@ export default function DebugPill() {
 
   return (
     <View style={s.wrap} pointerEvents="none">
-      <Text style={s.txt} numberOfLines={3}>
-        DBG {text}
-      </Text>
+      {lines.map((t, i) => (
+        <Text key={i} style={s.txt} numberOfLines={2}>
+          {t}
+        </Text>
+      ))}
     </View>
   );
 }
@@ -48,9 +44,9 @@ const s = StyleSheet.create({
     zIndex: 99999,
     elevation: 99999,
     backgroundColor: '#ffe066',
-    paddingTop: 36,
-    paddingBottom: 6,
+    paddingTop: 34,
+    paddingBottom: 5,
     paddingHorizontal: 8,
   },
-  txt: { color: '#111', fontSize: 10.5, fontFamily: 'monospace' },
+  txt: { color: '#111', fontSize: 10, fontFamily: 'monospace', lineHeight: 14 },
 });
