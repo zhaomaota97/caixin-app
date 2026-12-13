@@ -118,6 +118,11 @@ jobs:
           [ "$size" -gt 5000000 ] || { echo "::error::APK 太小（$size），疑似构建异常"; exit 1; }
           grep -qa "APK Sig Block 42" caixin-app.apk || { echo "::error::APK 未签名（缺少 APK Sig Block 42）"; exit 1; }
           unzip -l caixin-app.apk >/dev/null || { echo "::error::APK 不是有效 ZIP"; exit 1; }
+          # 用官方 apksigner 验签并打印证书（比 grep 签名块可靠）
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          echo "apksigner: $APKSIGNER"
+          "$APKSIGNER" verify --verbose --print-certs caixin-app.apk | head -20
+          "$APKSIGNER" verify caixin-app.apk || { echo "::error::APK 签名校验失败"; exit 1; }
 
       - name: 上传 APK 到下载目录
         run: |
