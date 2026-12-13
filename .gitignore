@@ -1,53 +1,12 @@
-# Learn more https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files
-
-# dependencies
-node_modules/
-
-# Expo
+﻿node_modules/
 .expo/
 dist/
-web-build/
-expo-env.d.ts
-
-# Native
-.kotlin/
-*.orig.*
+dist-ota/
+ota-dist/
+ota.tgz
+caixin-app.apk
+android/
+ios/
+*.keystore
 *.jks
-*.p8
-*.p12
-*.key
-*.mobileprovision
-
-# Metro
-.metro-health-check*
-
-# debug
-npm-debug.*
-yarn-debug.*
-yarn-error.*
-
-# macOS
-.DS_Store
-*.pem
-
-# local env files
 .env
-.env.local
-.env*.local
-
-# Editor
-.vscode/
-.idea/
-
-# Logs
-*.log
-
-# typescript
-*.tsbuildinfo
-
-# generated native folders
-/ios
-/android
-
-# React Native dev cache
-com.facebook.react.devsupport.*
