@@ -32,11 +32,19 @@ export function useLogtoSession() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [done, setDone] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
 
   useEffect(() => {
     if (!response) return;
+    if (response.type === 'dismiss' || response.type === 'cancel') {
+      // 用户从 Custom Tab 返回但没完成登录
+      setDismissed(true);
+      setBusy(false);
+      return;
+    }
     if (response.type === 'error') {
       setError(response.error?.message || '登录被拒绝');
+      setBusy(false);
       return;
     }
     if (response.type !== 'success' || !request) return;
@@ -83,11 +91,14 @@ export function useLogtoSession() {
 
   const signIn = useCallback(async () => {
     setError(null);
+    setDismissed(false);
     setDone(false);
-    await promptAsync();
+    // showInRecents/createTask=false：Android 上不在多任务里留一个"浏览器标签"，
+    // 视觉上更像 App 内弹出的一层登录页
+    await promptAsync({ showInRecents: false, createTask: false });
   }, [promptAsync]);
 
-  return { signIn, ready: !!request, busy, error, done };
+  return { signIn, ready: !!request, busy, error, done, dismissed };
 }
 
 /** 启动时恢复会话：有 refresh token 就刷新一次 access token */

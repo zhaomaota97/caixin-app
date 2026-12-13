@@ -1,18 +1,36 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { View, Text, TouchableOpacity, ActivityIndicator, StyleSheet, Linking } from 'react-native';
 import { useTheme } from './ThemeContext';
 import { useLogtoSession } from './auth';
 
 /**
  * 未登录时的落地页：必须先登录才能看到任何内容（后端 API 也会 401）。
+ *
+ * 体验优化（方案 A）：
+ * - 进页面后**自动**拉起一次登录（省掉一次点击），登录页用系统 Custom Tab 打开；
+ * - 用户中途返回（未完成登录）时给出提示，并可一键重新打开；
+ * - Android 侧 showInRecents=false，避免在多任务里留下浏览器条目。
  */
 export default function LoginScreen({ onLoggedIn }) {
   const { theme } = useTheme();
-  const { signIn, busy, error, ready, done } = useLogtoSession();
+  const { signIn, busy, error, ready, done, dismissed } = useLogtoSession();
 
   useEffect(() => {
     if (done && onLoggedIn) onLoggedIn();
   }, [done, onLoggedIn]);
+
+  // 只在首次挂载后自动打开一次；用户取消后不再自动弹（避免反复打扰）
+  const autoOpened = useRef(false);
+  useEffect(() => {
+    if (!ready || autoOpened.current) return;
+    autoOpened.current = true;
+    const timer = setTimeout(() => {
+      signIn();
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [ready, signIn]);
+
+  const buttonLabel = busy ? '正在打开登录页…' : dismissed ? '重新登录' : '登录 / 注册';
 
   return (
     <View style={[s.wrap, { backgroundColor: theme.bg }]}>
@@ -34,9 +52,15 @@ export default function LoginScreen({ onLoggedIn }) {
           {busy ? (
             <ActivityIndicator color="#fff" />
           ) : (
-            <Text style={s.btnText}>登录 / 注册</Text>
+            <Text style={s.btnText}>{buttonLabel}</Text>
           )}
         </TouchableOpacity>
+
+        {dismissed && !error ? (
+          <Text style={[s.hint, { color: theme.subText }]}>
+            登录未完成。点上面的按钮重新打开登录页。
+          </Text>
+        ) : null}
 
         {error ? <Text style={s.err}>{error}</Text> : null}
 

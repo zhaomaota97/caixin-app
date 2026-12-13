@@ -18,6 +18,8 @@ App ──登录──► auth.focus.beer（Logto，PKCE，redirect com.zhouyu.k
 - Token 存 **SecureStore**（系统 Keystore），不落 AsyncStorage
 - access token 过期前 60 s 自动用 refresh token 续期；401 时清 token 回登录页
 - 未登录时只显示登录页，任何内容都不可见（后端同样 401）
+- 进登录页后**自动**拉起一次 Logto 登录（系统 Custom Tab，showInRecents:false）；
+  取消返回后可一键重开，不会反复自动弹
 
 ## 目录
 
