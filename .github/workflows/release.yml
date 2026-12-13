@@ -125,6 +125,8 @@ jobs:
           "$APKSIGNER" verify caixin-app.apk || { echo "::error::APK 签名校验失败"; exit 1; }
 
       - name: 上传 APK 到下载目录
+        env:
+          CDN_BASE: ${{ secrets.CDN_BASE }}
         run: |
           set -euo pipefail
           HOST="$(cat ~/.deploy_host)"; USER="$(cat ~/.deploy_user)"
@@ -133,14 +135,34 @@ jobs:
           SIZE=$(stat -c %s caixin-app.apk)
           SHA=$(sha256sum caixin-app.apk | awk '{print $1}')
           BUILT_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          # 配了 CDN 就把直链写进版本清单，下载页会优先用它（没配则留空，页面回落到同源）
+          CDN_URL=""
+          if [ -n "${CDN_BASE:-}" ]; then CDN_URL="${CDN_BASE%/}/apk/caixin/caixin-app-v$VC.apk"; fi
           # 版本化的不可变文件名：缓存/断点续传永远无法串味
           scp -i ~/.ssh/deploy_key -o IdentitiesOnly=yes caixin-app.apk "$USER@$HOST:/srv/stack/focus-website/download/.caixin-app-v$VC.apk.tmp"
           ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes "$USER@$HOST" \
             "cd /srv/stack/focus-website/download && chmod 644 .caixin-app-v$VC.apk.tmp && mv -f .caixin-app-v$VC.apk.tmp caixin-app-v$VC.apk && \
              ln -sfn caixin-app-v$VC.apk caixin-app.apk && \
-             printf '{\"app\":\"caixin\",\"versionName\":\"%s\",\"versionCode\":%s,\"file\":\"caixin-app-v%s.apk\",\"size\":%s,\"sha256\":\"%s\",\"builtAt\":\"%s\"}\n' \
-               '$VN' '$VC' '$VC' '$SIZE' '$SHA' '$BUILT_AT' > caixin-version.json.tmp && mv -f caixin-version.json.tmp caixin-version.json && \
+             printf '{\"app\":\"caixin\",\"versionName\":\"%s\",\"versionCode\":%s,\"file\":\"caixin-app-v%s.apk\",\"size\":%s,\"sha256\":\"%s\",\"builtAt\":\"%s\",\"url\":\"%s\"}\n' \
+               '$VN' '$VC' '$VC' '$SIZE' '$SHA' '$BUILT_AT' '$CDN_URL' > caixin-version.json.tmp && mv -f caixin-version.json.tmp caixin-version.json && \
              ls -l caixin-app.apk caixin-app-v$VC.apk caixin-version.json && cat caixin-version.json"
+
+      - name: 发布到 CDN（未配置 OSS 时自动跳过）
+        env:
+          OSS_ACCESS_KEY_ID: ${{ secrets.OSS_ACCESS_KEY_ID }}
+          OSS_ACCESS_KEY_SECRET: ${{ secrets.OSS_ACCESS_KEY_SECRET }}
+          OSS_BUCKET: ${{ secrets.OSS_BUCKET }}
+          OSS_ENDPOINT: ${{ secrets.OSS_ENDPOINT }}
+          OSS_PREFIX: ${{ secrets.OSS_PREFIX }}
+        run: |
+          set -euo pipefail
+          if [ -z "${OSS_ACCESS_KEY_ID:-}" ]; then
+            echo "未配置 OSS secrets，跳过 CDN 发布（继续用 ECS 直连）"
+            exit 0
+          fi
+          export VERSION_CODE=$(node -p "require('./app.json').expo.android.versionCode")
+          python3 -m pip install --quiet oss2
+          python3 scripts/publish_cdn.py
 
       - name: 发布 OTA 到更新服务器
         run: |
