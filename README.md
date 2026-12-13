@@ -22,7 +22,7 @@ App ──登录──► auth.focus.beer（Logto，PKCE，redirect com.zhouyu.k
   拦截 com.zhouyu.kancaixin:/callback 拿 code，原生侧 PKCE 换 token，全程不离开 App
 - 兜底：WebView 打不开时可切「改用系统浏览器登录」
 - 品牌：注入脚本把登录页上的 Logto wordmark 换成「看财新」logo（ocus.beer/app/caixin/logo.png），
-  页面标题也改成「看财新」；底部 "Powered by Logto" 保留。**只影响 App 内 WebView，不影响 focus.beer 官网登录页**
+  页面标题也改成「看财新」；底部 "Powered by Logto" 页脚也一并隐藏（用内联 `!important`，因为 Logto 自己的样式表同样带 `!important`）。**只影响 App 内 WebView，不影响 focus.beer 官网登录页**
 
 ## 目录
 
