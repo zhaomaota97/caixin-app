@@ -121,6 +121,14 @@ export default function LoginScreen({ onLoggedIn }) {
   };
 
   const overlayVisible = !error && (busy || pageLoading);
+  globalThis.__DBG = {
+    ...(globalThis.__DBG || {}),
+    ready: String(ready),
+    authUrl: authUrl ? 'yes' : 'no',
+    busy: String(busy),
+    pageLoading: String(pageLoading),
+    err: error || pageError || null,
+  };
 
   return (
     <View style={[s.root, { backgroundColor: theme.bg }]}>

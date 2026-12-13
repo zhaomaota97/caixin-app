@@ -10,6 +10,7 @@ import IssueScreen from './screens/IssueScreen';
 import ArticleScreen from './screens/ArticleScreen';
 import LoginScreen from './LoginScreen';
 import { restoreSession } from './auth';
+import DebugPill from './DebugPill';
 
 const Stack = createNativeStackNavigator();
 
@@ -49,9 +50,11 @@ function Root() {
     let cancelled = false;
     restoreSession()
       .then((ok) => {
+        globalThis.__DBG = { ...(globalThis.__DBG || {}), restore: ok ? 'token' : 'none' };
         if (!cancelled) setPhase(ok ? 'ready' : 'login');
       })
       .catch(() => {
+        globalThis.__DBG = { ...(globalThis.__DBG || {}), restore: 'error', err: 'restoreSession failed' };
         if (!cancelled) setPhase('login');
       });
     return () => {
@@ -60,6 +63,7 @@ function Root() {
   }, []);
 
   const onUnauthorized = useCallback(() => setPhase('login'), []);
+  globalThis.__DBG = { ...(globalThis.__DBG || {}), phase };
 
   if (phase === 'checking') {
     return (
@@ -70,12 +74,18 @@ function Root() {
   }
 
   if (phase === 'login') {
-    return <LoginScreen onLoggedIn={() => setPhase('ready')} />;
+    return (
+      <>
+        <LoginScreen onLoggedIn={() => setPhase('ready')} />
+        <DebugPill />
+      </>
+    );
   }
 
   return (
     <AuthContext.Provider value={{ onUnauthorized }}>
       <AppNavigator />
+      <DebugPill />
     </AuthContext.Provider>
   );
 }
