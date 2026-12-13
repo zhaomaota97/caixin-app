@@ -21,6 +21,9 @@ App ──登录──► auth.focus.beer（Logto，PKCE，redirect com.zhouyu.k
 - 登录界面 = **App 内 WebView 直接加载 Logto 官方登录页**（同一份页面，不是复刻）；
   拦截 com.zhouyu.kancaixin:/callback 拿 code，原生侧 PKCE 换 token，全程不离开 App
 - 兜底：WebView 打不开时可切「改用系统浏览器登录」
+- **OTA 全自动**：pp.json 里 checkAutomatically: ON_LOAD，App.js 启动时再静默检查并下载；
+  **用户界面没有任何「检查更新」入口、也不弹提示**，下次冷启动自动生效。
+  排查时在登录页错误界面长按「财」图标可看版本 / OTA id
 - 品牌：注入脚本把登录页上的 Logto wordmark 换成「看财新」logo（ocus.beer/app/caixin/logo.png），
   页面标题也改成「看财新」；底部 "Powered by Logto" 页脚也一并隐藏（用内联 `!important`，因为 Logto 自己的样式表同样带 `!important`）。**只影响 App 内 WebView，不影响 focus.beer 官网登录页**
 

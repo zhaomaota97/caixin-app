@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback, createContext } from 'react';
-import { StatusBar, Platform, ToastAndroid, Alert, View, ActivityIndicator, StyleSheet } from 'react-native';
+import { StatusBar, View, ActivityIndicator, StyleSheet } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import * as Updates from 'expo-updates';
@@ -82,27 +82,24 @@ function Root() {
 
 export default function App() {
   useEffect(() => {
-    async function onFetchUpdateAsync() {
+    // OTA 全自动：启动时静默检查并下载，下次冷启动自动生效。
+    // 不给用户任何「检查更新」入口，也不弹提示（升级对用户是不可见的）。
+    async function fetchUpdateSilently() {
       try {
+        if (!Updates.isEnabled) return;
         const update = await Updates.checkForUpdateAsync();
-
         if (update.isAvailable) {
           await Updates.fetchUpdateAsync();
-          if (Platform.OS === 'android') {
-            ToastAndroid.show('新版本已下载完毕，下次启动即可生效', ToastAndroid.LONG);
-          } else {
-            Alert.alert('更新提醒', '新版本已下载完毕，下次启动即可体验最新内容！');
-          }
+          console.log('[ota] 新版本已下载，下次冷启动生效');
         }
       } catch (error) {
-        // 在开发模式下或无网络时忽略错误
-        console.log(`Error fetching latest Expo update: ${error}`);
+        // 无网络 / 服务端异常时静默失败，下次启动再试
+        console.log(`[ota] 检查更新失败：${error}`);
       }
     }
 
-    // 仅在非开发模式（生产包）中触发更新检查
     if (!__DEV__) {
-      onFetchUpdateAsync();
+      fetchUpdateSilently();
     }
   }, []);
 

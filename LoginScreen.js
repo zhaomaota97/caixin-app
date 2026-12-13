@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, TouchableOpacity, ActivityIndicator, StyleSheet } from 'react-native';
+import { View, Text, TouchableOpacity, ActivityIndicator, StyleSheet, Alert } from 'react-native';
 import { WebView } from 'react-native-webview';
 import * as Updates from 'expo-updates';
 import { useTheme } from './ThemeContext';
@@ -186,10 +186,23 @@ export default function LoginScreen({ onLoggedIn }) {
             <Text style={[s.linkText, { color: theme.brand }]}>改用系统浏览器登录</Text>
           </TouchableOpacity>
 
-          <Text style={[s.foot, { color: theme.subText }]}>
-            v{Updates.runtimeVersion || '1.0.0'} ·{' '}
-            {Updates.updateId ? `OTA ${Updates.updateId.slice(0, 8)}` : '内置包'}
-          </Text>
+          {/* 内部调试用：普通用户看不到，长按图标才显示版本信息 */}
+          <TouchableOpacity
+            style={s.markTap}
+            onLongPress={() =>
+              Alert.alert(
+                '版本信息',
+                `v${Updates.runtimeVersion || '1.0.0'}\n` +
+                  `${Updates.updateId ? `OTA ${Updates.updateId}` : '内置包'}\n` +
+                  `${Updates.isEmbeddedLaunch ? '运行的是安装包内置 JS' : '运行的是 OTA 下发的 JS'}`,
+              )
+            }
+            activeOpacity={1}
+          >
+            <View style={[s.mark, { backgroundColor: theme.brand, opacity: 0.9 }]}>
+              <Text style={s.markText}>财</Text>
+            </View>
+          </TouchableOpacity>
         </View>
       ) : null}
     </View>
@@ -210,7 +223,6 @@ const s = StyleSheet.create({
     borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 18,
   },
   markText: { color: '#fff', fontSize: 30, fontWeight: '800' },
   overlayTitle: { fontSize: 22, fontWeight: '800', letterSpacing: 1 },
@@ -228,5 +240,5 @@ const s = StyleSheet.create({
   linkBtn: { marginTop: 16, padding: 8 },
   linkText: { fontSize: 13.5, fontWeight: '700' },
   err: { marginTop: 10, fontSize: 13, textAlign: 'center', lineHeight: 20, opacity: 0.75 },
-  foot: { position: 'absolute', bottom: 28, fontSize: 11.5, opacity: 0.5 },
+  markTap: { marginBottom: 18 },
 });
