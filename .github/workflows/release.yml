@@ -3,6 +3,11 @@ name: release
 on:
   push:
     branches: [master]
+    # 只改文档不需要重新打包/发 OTA
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.github/**'
   workflow_dispatch:
 
 # 自建发布链路：GitHub Actions 构建 APK + 导出 OTA 包，直接传到 ECS（不经 EAS / Expo 云）
