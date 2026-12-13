@@ -32,9 +32,7 @@
                  "extra":  {
 
                            },
-                 "runtimeVersion":  {
-                                        "policy":  "appVersion"
-                                    },
+                 "runtimeVersion": "1",
                  "updates":  {
                                  "url":  "https://updates.focus.beer",
                                  "checkAutomatically":  "ON_LOAD",
