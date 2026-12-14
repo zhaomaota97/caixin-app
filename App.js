@@ -1,28 +1,33 @@
 import React, { useEffect, useState, useCallback, createContext } from 'react';
-import { StatusBar, View, ActivityIndicator, StyleSheet } from 'react-native';
+import { StatusBar, View, ActivityIndicator, StyleSheet, Text, TouchableOpacity } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import * as Updates from 'expo-updates';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { ThemeProvider, useTheme } from './ThemeContext';
 import HomeScreen from './screens/HomeScreen';
 import IssueScreen from './screens/IssueScreen';
 import ArticleScreen from './screens/ArticleScreen';
 import LoginScreen from './LoginScreen';
-import { restoreSession } from './auth';
+import NewsScreen from './screens/NewsScreen';
+import SourcePanel from './SourcePanel';
+import { SOURCES, sourceName } from './sources';
+import { restoreSession, signOut } from './auth';
 
 const Stack = createNativeStackNavigator();
 
 // 页面遇到 401 时可以调 onUnauthorized() 回到登录页
 export const AuthContext = createContext({ onUnauthorized: () => {} });
 
-function AppNavigator() {
+function AppNavigator({ source, account, onOpenPanel }) {
   const { theme } = useTheme();
   return (
     <>
       <StatusBar backgroundColor={theme.headerBg} barStyle="light-content" />
       <NavigationContainer>
         <Stack.Navigator
+          key={source}
           screenOptions={{
             headerStyle: { backgroundColor: theme.headerBg },
             headerTintColor: theme.headerText,
@@ -31,7 +36,27 @@ function AppNavigator() {
             contentStyle: { backgroundColor: theme.bg },
           }}
         >
-          <Stack.Screen name="Home" component={HomeScreen} options={{ title: '看财新' }} />
+          <Stack.Screen
+            name="Home"
+            component={source === 'news' ? NewsScreen : HomeScreen}
+            options={{
+              title: sourceName(source),
+              headerLeft: () => (
+                <TouchableOpacity
+                  onPress={onOpenPanel}
+                  style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 6, paddingRight: 12 }}
+                  activeOpacity={0.7}
+                >
+                  <Text style={{ color: theme.headerText, fontSize: 17, fontWeight: '700' }}>
+                    {sourceName(source)}
+                  </Text>
+                  <Text style={{ color: theme.headerText, fontSize: 11, marginLeft: 5, opacity: 0.85 }}>▼</Text>
+                </TouchableOpacity>
+              ),
+              // 标题已经在 headerLeft 显示，这里留空避免重复
+              headerTitle: '',
+            }}
+          />
           <Stack.Screen
             name="Issue"
             component={IssueScreen}
@@ -48,6 +73,45 @@ function Root() {
   const { theme } = useTheme();
   // checking: 启动时恢复会话；login: 未登录；ready: 已登录
   const [phase, setPhase] = useState('checking');
+
+  // 信息源（看财新 / 财新新闻），记在本地，下次打开还是上次选的
+  const [source, setSource] = useState('weekly');
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [account, setAccount] = useState('');
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const saved = await AsyncStorage.getItem('caixin_source');
+        if (saved && SOURCES.some((x) => x.key === saved)) setSource(saved);
+        const who = await AsyncStorage.getItem('caixin_account');
+        if (who) setAccount(who);
+      } catch {
+        // 读不到就用默认值
+      }
+    })();
+  }, []);
+
+  const selectSource = useCallback(async (key) => {
+    setSource(key);
+    setPanelOpen(false);
+    try {
+      await AsyncStorage.setItem('caixin_source', key);
+    } catch {
+      // 记不住不影响使用
+    }
+  }, []);
+
+  const handleLogout = useCallback(async () => {
+    setPanelOpen(false);
+    try {
+      await signOut();
+    } catch {
+      // 撤销失败也要本地退出
+    }
+    setPhase('login');
+    setSource('weekly');
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -79,7 +143,7 @@ function Root() {
   if (phase === 'login') {
     return (
       <View style={s.fill}>
-        <LoginScreen onLoggedIn={() => setPhase('ready')} />
+        <LoginScreen onLoggedIn={(who) => { setAccount(who || ''); if (who) AsyncStorage.setItem('caixin_account', who).catch(() => {}); setPhase('ready'); }} />
       </View>
     );
   }
@@ -87,7 +151,15 @@ function Root() {
   return (
     <AuthContext.Provider value={{ onUnauthorized }}>
       <View style={s.fill}>
-        <AppNavigator />
+        <AppNavigator source={source} account={account} onOpenPanel={() => setPanelOpen(true)} />
+        <SourcePanel
+          visible={panelOpen}
+          current={source}
+          account={account}
+          onSelect={selectSource}
+          onClose={() => setPanelOpen(false)}
+          onLogout={handleLogout}
+        />
       </View>
     </AuthContext.Provider>
   );

@@ -2,11 +2,12 @@ import React, { useEffect, useState, useMemo, useRef, useCallback } from 'react'
 import { View, ActivityIndicator, TextInput, TouchableOpacity, Text, StyleSheet } from 'react-native';
 import { WebView } from 'react-native-webview';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { getArticle } from '../api';
+import { getArticle, getNews } from '../api';
 import { useTheme } from '../ThemeContext';
 
 export default function ArticleScreen({ route, navigation }) {
-  const { articleId } = route.params;
+  const { articleId, newsId } = route.params;
+  const isNews = !!newsId;
   const { theme } = useTheme();
   
   // 🌟 优化 1：缓存样式对象，仅在主题切换时重新生成
@@ -40,7 +41,7 @@ export default function ArticleScreen({ route, navigation }) {
   useEffect(() => {
     async function fetchContent() {
       // 🌟 1. 先尝试从缓存读取并渲染
-      const cacheKey = `article_data_${articleId}`;
+      const cacheKey = `article_data_${isNews ? `news_${newsId}` : articleId}`;
       let hasRenderedCache = false;
       try {
         const cachedStr = await AsyncStorage.getItem(cacheKey);
@@ -53,7 +54,7 @@ export default function ArticleScreen({ route, navigation }) {
       // 🌟 2. 只有在无缓存或其他必要情况下，才尝试发起网络请求
       let data = null;
       try {
-        data = await getArticle(articleId);
+        data = isNews ? await getNews(newsId) : await getArticle(articleId);
       } catch (e) {
         console.warn('[article]', e.message);
       }
@@ -69,7 +70,7 @@ export default function ArticleScreen({ route, navigation }) {
       }
     }
     fetchContent();
-  }, [articleId]);
+  }, [articleId, newsId]);
 
   // 🌟 优化 2：使用 useCallback 防止重复创建函数
   const handleMessage = useCallback((event) => {

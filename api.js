@@ -144,3 +144,13 @@ export async function getIssueArticles(cwNum) {
 export async function getArticle(articleId) {
   return apiGet(`/api/articles/${encodeURIComponent(articleId)}`);
 }
+
+// ── 财新新闻（第二个信息源）──
+export async function listNews({ page = 0, pageSize = 20 } = {}) {
+  const qs = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
+  return apiGet(`/api/news?${qs.toString()}`);
+}
+
+export async function getNews(newsId) {
+  return apiGet(`/api/news/${encodeURIComponent(newsId)}`);
+}

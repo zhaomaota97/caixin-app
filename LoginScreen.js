@@ -93,14 +93,17 @@ export default function LoginScreen({ onLoggedIn }) {
 
     setBusy(true);
     try {
+      let who = '';
       if (mode === 'code') {
         await verifySmsCode(flowId, code.trim());
         saveLastPhone(phone.trim());
+        who = phone.trim();
       } else {
         await loginWithPassword(identifier.trim(), password);
         saveLastIdentifier(identifier.trim());
+        who = identifier.trim();
       }
-      if (onLoggedIn) onLoggedIn();
+      if (onLoggedIn) onLoggedIn(who);
     } catch (e) {
       setError(e.message || '登录失败');
     } finally {
