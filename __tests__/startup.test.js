@@ -1,11 +1,12 @@
-﻿/**
- * 鍚姩鍐掔儫娴嬭瘯锛氬湪 Node 閲屾妸 App 娓叉煋涓€閬嶏紝鎹曡幏銆岀櫧灞忋€嶈儗鍚庣殑鐪熷疄寮傚父銆? * 杩愯锛歯px jest --config jest.config.js 2>&1 | tail -60
+/**
+ * 启动冒烟测试：在 Node 里把 App 渲染一遍，捕捉「白屏」背后的真实异常。
+ * 运行：npx jest --config jest.config.js 2>&1 | tail -60
  */
 import React from 'react';
 import renderer from 'react-test-renderer';
 
 describe('startup', () => {
-  test('App 鑳芥覆鏌擄紙涓嶆姏寮傚父锛?, async () => {
+  test('App 能渲染（不抛异常）', async () => {
     jest.mock('expo-updates', () => ({
       isEnabled: true,
       runtimeVersion: '1.0.0',

@@ -50,7 +50,6 @@ function AppNavigator({ source, account, onOpenPanel }) {
                   <Text style={{ color: theme.headerText, fontSize: 17, fontWeight: '700' }}>
                     {sourceName(source)}
                   </Text>
-                  <Text style={{ color: theme.headerText, fontSize: 11, marginLeft: 5, opacity: 0.85 }}>▼</Text>
                 </TouchableOpacity>
               ),
               // 标题已经在 headerLeft 显示，这里留空避免重复
