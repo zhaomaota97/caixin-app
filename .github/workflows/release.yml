@@ -156,7 +156,8 @@ jobs:
             cd /srv/stack/focus-website/download
             ls -1 caixin-app-v*.apk 2>/dev/null | sort -V | head -n -3 | while read -r f; do rm -f "$f"; echo "  删除 $f"; done
             echo "  现存: $(ls -1 caixin-app-v*.apk 2>/dev/null | tr "\n" " ")"
-          '      - name: 发布到 CDN（未配置 OSS 时自动跳过）
+          '
+      - name: 发布到 CDN（未配置 OSS 时自动跳过）
         env:
           OSS_ACCESS_KEY_ID: ${{ secrets.OSS_ACCESS_KEY_ID }}
           OSS_ACCESS_KEY_SECRET: ${{ secrets.OSS_ACCESS_KEY_SECRET }}
