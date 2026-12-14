@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """为 caixin-app（安卓）建 Logto native 应用。"""
 import json
+import os
 import urllib.error
 import urllib.parse
 import urllib.request
