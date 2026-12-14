@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { useTheme } from './ThemeContext';
 import { loginWithPassword, sendSmsCode, verifySmsCode } from './auth';
+import { loadLastLogin, saveLastPhone, saveLastIdentifier } from './lastLogin';
 
 /**
  * 原生登录页：手机验证码 / 账号密码 两种方式，与 Web 端 Logto 支持的登录方式一致。
@@ -28,12 +29,24 @@ export default function LoginScreen({ onLoggedIn }) {
   const [code, setCode] = useState('');
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
 
   const [flowId, setFlowId] = useState(null);
   const [countdown, setCountdown] = useState(0);
   const [busy, setBusy] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
+
+  // 回填上次用过的手机号 / 账号
+  useEffect(() => {
+    let alive = true;
+    loadLastLogin().then((v) => {
+      if (!alive) return;
+      if (v.phone) setPhone(v.phone);
+      if (v.identifier) setIdentifier(v.identifier);
+    });
+    return () => { alive = false; };
+  }, []);
 
   const canSendCode = !sending && countdown === 0 && phone.trim().length >= 6;
 
@@ -57,6 +70,7 @@ export default function LoginScreen({ onLoggedIn }) {
     try {
       const res = await sendSmsCode(phone.trim());
       setFlowId(res.flowId);
+      saveLastPhone(phone.trim());
       startCountdown();
     } catch (e) {
       setError(e.message || '发送验证码失败');
@@ -79,8 +93,13 @@ export default function LoginScreen({ onLoggedIn }) {
 
     setBusy(true);
     try {
-      if (mode === 'code') await verifySmsCode(flowId, code.trim());
-      else await loginWithPassword(identifier.trim(), password);
+      if (mode === 'code') {
+        await verifySmsCode(flowId, code.trim());
+        saveLastPhone(phone.trim());
+      } else {
+        await loginWithPassword(identifier.trim(), password);
+        saveLastIdentifier(identifier.trim());
+      }
       if (onLoggedIn) onLoggedIn();
     } catch (e) {
       setError(e.message || '登录失败');
@@ -178,16 +197,27 @@ export default function LoginScreen({ onLoggedIn }) {
             />
 
             <Text style={s.label}>密码</Text>
-            <TextInput
-              style={s.input}
-              value={password}
-              onChangeText={setPassword}
-              placeholder="请输入密码"
-              placeholderTextColor={theme.subText}
-              secureTextEntry
-              autoCapitalize="none"
-              textContentType="password"
-            />
+            <View style={s.pwdRow}>
+              <TextInput
+                style={[s.input, s.pwdInput]}
+                value={password}
+                onChangeText={setPassword}
+                placeholder="请输入密码"
+                placeholderTextColor={theme.subText}
+                secureTextEntry={!showPassword}
+                autoCapitalize="none"
+                textContentType="password"
+              />
+              <TouchableOpacity
+                onPress={() => setShowPassword((v) => !v)}
+                style={s.eyeBtn}
+                hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+              >
+                <Text style={[s.eyeText, { color: showPassword ? theme.text : theme.subText }]}>
+                  {showPassword ? '隐藏' : '显示'}
+                </Text>
+              </TouchableOpacity>
+            </View>
           </>
         )}
 
@@ -250,6 +280,10 @@ function makeStyles(theme) {
       color: theme.text,
     },
     codeRow: { flexDirection: 'row', alignItems: 'center' },
+    pwdRow: { flexDirection: 'row', alignItems: 'center' },
+    pwdInput: { flex: 1 },
+    eyeBtn: { paddingHorizontal: 10, paddingVertical: 8 },
+    eyeText: { fontSize: 13, fontWeight: '700' },
     codeInput: { flex: 1, marginRight: 10 },
     codeBtn: {
       minWidth: 108,
