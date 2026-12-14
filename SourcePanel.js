@@ -1,7 +1,10 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, Modal, Pressable, StyleSheet, ScrollView } from 'react-native';
+import { View, Text, TouchableOpacity, Modal, Pressable, StyleSheet, ScrollView, Alert } from 'react-native';
+import * as Updates from 'expo-updates';
 import { useTheme } from './ThemeContext';
 import { SOURCES } from './sources';
+
+const APP_VERSION = require('./app.json').expo.version;
 
 /**
  * 左上角「看财新」点开后弹出的侧面板：
@@ -10,6 +13,34 @@ import { SOURCES } from './sources';
  */
 export default function SourcePanel({ visible, current, onSelect, onClose, onLogout, account }) {
   const { theme } = useTheme();
+
+  const otaLabel = (() => {
+    try {
+      if (!Updates.isEnabled) return 'OTA 未启用';
+      if (Updates.isEmbeddedLaunch) return '内置包';
+      return `OTA ${(Updates.updateId || '').slice(0, 8)}`;
+    } catch {
+      return 'OTA 状态未知';
+    }
+  })();
+
+  const checkUpdate = async () => {
+    try {
+      if (!Updates.isEnabled) {
+        Alert.alert('更新', '这个版本没有启用 OTA（需要装一次新版 APK）');
+        return;
+      }
+      const res = await Updates.checkForUpdateAsync();
+      if (!res.isAvailable) {
+        Alert.alert('更新', '已经是最新版本');
+        return;
+      }
+      await Updates.fetchUpdateAsync();
+      Alert.alert('更新', '新版本已下载，下次冷启动（划掉重开）生效');
+    } catch (e) {
+      Alert.alert('更新失败', String(e?.message || e).slice(0, 200));
+    }
+  };
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -57,13 +88,18 @@ export default function SourcePanel({ visible, current, onSelect, onClose, onLog
             })}
           </ScrollView>
 
-          <TouchableOpacity
-            style={[s.logout, { borderTopColor: theme.border }]}
-            onPress={onLogout}
-            activeOpacity={0.7}
-          >
-            <Text style={[s.logoutText, { color: theme.brand }]}>退出登录</Text>
-          </TouchableOpacity>
+          <View style={[s.footer, { borderTopColor: theme.border }]}>
+            <TouchableOpacity onPress={checkUpdate} activeOpacity={0.7} style={{ paddingVertical: 10 }}>
+              <Text style={[s.footerAction, { color: theme.text }]}>检查更新</Text>
+            </TouchableOpacity>
+            <Text style={[s.version, { color: theme.mutedText }]} numberOfLines={1}>
+              v{APP_VERSION} · {otaLabel}
+            </Text>
+
+            <TouchableOpacity onPress={onLogout} activeOpacity={0.7} style={{ paddingVertical: 10, marginTop: 4 }}>
+              <Text style={[s.logoutText, { color: theme.brand }]}>退出登录</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       </View>
     </Modal>
@@ -102,11 +138,13 @@ const s = StyleSheet.create({
   rowTitle: { fontSize: 15.5, fontWeight: '700' },
   rowHint: { fontSize: 11.5, marginTop: 2 },
   check: { fontSize: 16, fontWeight: '800', marginLeft: 8 },
-  logout: {
-    paddingVertical: 16,
+  footer: {
     paddingHorizontal: 18,
+    paddingTop: 10,
+    paddingBottom: 24,
     borderTopWidth: StyleSheet.hairlineWidth,
-    marginBottom: 20,
   },
+  footerAction: { fontSize: 14.5, fontWeight: '700' },
+  version: { fontSize: 11.5, marginTop: 2 },
   logoutText: { fontSize: 15, fontWeight: '700' },
 });
