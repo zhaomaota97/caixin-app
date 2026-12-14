@@ -99,6 +99,18 @@ jobs:
           ls -R ota-dist | head -20
           tar czf ota.tgz -C ota-dist .
 
+      - name: 校验 OTA 包（字节码魔数 + 大小）
+        run: |
+          set -euo pipefail
+          HBC=$(find ota-dist -name '*.hbc' | head -1)
+          test -n "$HBC" || { echo "::error::没找到 .hbc"; exit 1; }
+          SIZE=$(stat -c %s "$HBC")
+          echo "OTA bundle: $HBC ($SIZE bytes)"
+          [ "$SIZE" -gt 500000 ] || { echo "::error::OTA 包太小"; exit 1; }
+          MAGIC=$(head -c 4 "$HBC" | od -An -tx1 | tr -d ' \n')
+          echo "magic=$MAGIC"
+          [ "$MAGIC" = "c61fbc03" ] || { echo "::error::不是 Hermes 字节码（magic=$MAGIC）"; exit 1; }
+
       - name: 配置 SSH
         run: |
           set -euo pipefail

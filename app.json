@@ -33,6 +33,12 @@
 
                            },
                  "runtimeVersion": "1",
+                 "updates": {
+                     "url": "https://updates.focus.beer",
+                     "enabled": true,
+                     "checkAutomatically": "ON_LOAD",
+                     "fallbackToCacheTimeout": 0
+                 },
                                   "scheme":  "com.zhouyu.kancaixin"
              }
 }
