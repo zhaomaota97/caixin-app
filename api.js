@@ -146,9 +146,14 @@ export async function getArticle(articleId) {
 }
 
 // ── 财新新闻（第二个信息源）──
-export async function listNews({ page = 0, pageSize = 20 } = {}) {
+export async function listNews({ page = 0, pageSize = 20, channel = '' } = {}) {
   const qs = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
+  if (channel) qs.set('channel', channel);
   return apiGet(`/api/news?${qs.toString()}`);
+}
+
+export async function listNewsChannels() {
+  return apiGet('/api/news/channels');
 }
 
 export async function getNews(newsId) {
