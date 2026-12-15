@@ -11,7 +11,7 @@ const APP_VERSION = require('./app.json').expo.version;
  *  - 切换信息源（看财新 / 财新新闻）
  *  - 退出登录
  */
-export default function SourcePanel({ visible, current, onSelect, onClose, onLogout, account }) {
+export default function SourcePanel({ visible, current, onSelect, onClose, onLogout, account, me }) {
   const { theme } = useTheme();
 
   const otaLabel = (() => {
@@ -37,9 +37,23 @@ export default function SourcePanel({ visible, current, onSelect, onClose, onLog
       }
       await Updates.fetchUpdateAsync();
       Alert.alert('更新', '新版本已下载，下次冷启动（划掉重开）生效');
-    } catch (e) {
-      Alert.alert('更新失败', String(e?.message || e).slice(0, 200));
-    }
+      } catch (e) {
+        // 把 expo-updates 的原生日志一并带出来，方便定位「Failed to check for update」这类错误
+        let detail = '';
+        try {
+          const logs = await Updates.readLogEntriesAsync(60 * 60 * 1000);
+          detail = (logs || [])
+            .slice(-5)
+            .map((l) => `${l.level || 'info'}: ${l.message || ''}`)
+            .join('\n');
+        } catch {
+          detail = '';
+        }
+        Alert.alert(
+          '更新失败',
+          String(e?.message || e).slice(0, 400) + (detail ? `\n\n${detail}` : ''),
+        );
+      }
   };
 
   return (
@@ -95,6 +109,13 @@ export default function SourcePanel({ visible, current, onSelect, onClose, onLog
             <Text style={[s.version, { color: theme.mutedText }]} numberOfLines={1}>
               v{APP_VERSION} · {otaLabel}
             </Text>
+            {me && me.role !== 'admin' ? (
+              <Text style={[s.version, { color: theme.mutedText }]} numberOfLines={1}>
+                {me.permanent || !me.validUntil
+                  ? '长期有效'
+                  : `有效期至 ${String(me.validUntil).slice(0, 10)}`}
+              </Text>
+            ) : null}
 
             <TouchableOpacity onPress={onLogout} activeOpacity={0.7} style={{ paddingVertical: 10, marginTop: 4 }}>
               <Text style={[s.logoutText, { color: theme.brand }]}>退出登录</Text>

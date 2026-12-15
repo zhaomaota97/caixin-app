@@ -85,6 +85,25 @@ export async function refreshTokens() {
   }
 }
 
+// ── 设备标识（用于后端「同时在线设备数」限制，只作用于看财新）──
+const DEVICE_KEY = 'caixin_device_id';
+
+export async function getDeviceId() {
+  let id = await getSecure(DEVICE_KEY);
+  if (!id) {
+    id = `and-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    await setSecure(DEVICE_KEY, id);
+  }
+  return id;
+}
+
+async function deviceHeaders() {
+  try {
+    return { 'X-Device-Id': await getDeviceId(), 'X-Device-Name': 'Android' };
+  } catch {
+    return {};
+  }
+}
 async function currentAccessToken() {
   const { accessToken, expiresAt } = await loadTokens();
   if (accessToken && Date.now() < expiresAt - 60_000) return accessToken;
@@ -159,4 +178,24 @@ export async function listNewsChannels() {
 
 export async function getNews(newsId) {
   return apiGet(`/api/news/${encodeURIComponent(newsId)}`);
+}
+
+// ── 账号状态（白名单 / 有效期 / 设备）──
+export async function getMe() {
+  return apiGet('/api/me');
+}
+
+export async function getMyDevices() {
+  return apiGet('/api/me/devices');
+}
+
+export async function clearMyOtherDevices() {
+  const token = await currentAccessToken();
+  const dev = await deviceHeaders();
+  const res = await fetch(`${API_BASE}/api/me/devices`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}`, ...dev },
+  });
+  if (!res.ok) throw new ApiError(`接口错误 ${res.status}`, res.status);
+  return res.json();
 }

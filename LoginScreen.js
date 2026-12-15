@@ -17,7 +17,7 @@ import { loadLastLogin, saveLastPhone, saveLastIdentifier } from './lastLogin';
 /**
  * 原生登录页：手机验证码 / 账号密码 两种方式，与 Web 端 Logto 支持的登录方式一致。
  *
- * 不跳浏览器、不嵌 WebView：表单提交到 caixin.focus.beer 的 /api/auth/*，
+ * 不跳浏览器、不嵌 WebView：表单提交到账号服务的 /api/auth/*，
  * 后端用 Logto Experience API 完成校验并把 Logto 签发的 token 返回给 App。
  */
 export default function LoginScreen({ onLoggedIn }) {
@@ -239,7 +239,7 @@ export default function LoginScreen({ onLoggedIn }) {
           )}
         </TouchableOpacity>
 
-        <Text style={s.tip}>与 focus.beer 其他应用共用同一个账号</Text>
+        <Text style={s.tip}>一个账号，通用全部应用</Text>
       </ScrollView>
     </KeyboardAvoidingView>
   );

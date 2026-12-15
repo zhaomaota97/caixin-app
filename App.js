@@ -14,6 +14,7 @@ import NewsScreen from './screens/NewsScreen';
 import SourcePanel from './SourcePanel';
 import { SOURCES, sourceName } from './sources';
 import { restoreSession, signOut } from './auth';
+import { getMe, clearMyOtherDevices } from './api';
 
 const Stack = createNativeStackNavigator();
 
@@ -68,6 +69,28 @@ function AppNavigator({ source, account, onOpenPanel }) {
   );
 }
 
+/** 白名单 / 有效期 / 设备数被拦时的界面（只作用于看财新） */
+function AccessBlockedScreen({ message, onRetry, onKick, onLogout }) {
+  const { theme } = useTheme();
+  return (
+    <View style={[s.blocked, { backgroundColor: theme.bg }]}>
+      <Text style={[s.blockedTitle, { color: theme.text }]}>暂时无法进入</Text>
+      <Text style={[s.blockedMsg, { color: theme.subText }]}>{message}</Text>
+      {onKick ? (
+        <TouchableOpacity style={[s.blockedBtn, { backgroundColor: theme.brand }]} onPress={onKick}>
+          <Text style={s.blockedBtnText}>踢掉其它设备</Text>
+        </TouchableOpacity>
+      ) : null}
+      <TouchableOpacity style={[s.blockedBtn, { backgroundColor: theme.brand }]} onPress={onRetry}>
+        <Text style={s.blockedBtnText}>重试</Text>
+      </TouchableOpacity>
+      <TouchableOpacity onPress={onLogout} style={{ marginTop: 18 }}>
+        <Text style={[s.blockedLogout, { color: theme.mutedText }]}>退出登录</Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
+
 function Root() {
   const { theme } = useTheme();
   // checking: 启动时恢复会话；login: 未登录；ready: 已登录
@@ -77,6 +100,47 @@ function Root() {
   const [source, setSource] = useState('weekly');
   const [panelOpen, setPanelOpen] = useState(false);
   const [account, setAccount] = useState('');
+  // 账号状态：checking（刚登录）/ ok / blocked（待审批、到期、设备超限）
+  const [access, setAccess] = useState('checking');
+  const [accessMsg, setAccessMsg] = useState('');
+  const [accessKick, setAccessKick] = useState(false);
+  const [me, setMe] = useState(null);
+
+  const checkAccess = useCallback(async () => {
+    setAccess('checking');
+    setAccessMsg('');
+    setAccessKick(false);
+    try {
+      const data = await getMe();
+      setMe(data);
+      if (data.canAccess) {
+        setAccess('ok');
+      } else {
+        const msg =
+          data.status === 'pending'
+            ? '账号已登记，等待管理员开通访问权限。'
+            : data.status === 'blocked'
+            ? '账号已被停用，请联系管理员。'
+            : '访问有效期已结束，请联系管理员续期。';
+        setAccessMsg(msg);
+        setAccess('blocked');
+      }
+    } catch (e) {
+      const msg = String(e?.message || e);
+      setAccessMsg(msg);
+      setAccessKick(/设备/.test(msg));
+      setAccess('blocked');
+    }
+  }, []);
+
+  const kickDevices = useCallback(async () => {
+    try {
+      await clearMyOtherDevices();
+    } catch {
+      // 失败也允许用户重试
+    }
+    await checkAccess();
+  }, [checkAccess]);
 
   useEffect(() => {
     (async () => {
@@ -115,9 +179,12 @@ function Root() {
   useEffect(() => {
     let cancelled = false;
     restoreSession()
-      .then((ok) => {
+      .then(async (ok) => {
         globalThis.__DBG = { ...(globalThis.__DBG || {}), restore: ok ? 'token' : 'none' };
-        if (!cancelled) setPhase(ok ? 'ready' : 'login');
+        if (!cancelled) {
+          setPhase(ok ? 'ready' : 'login');
+          if (ok) await checkAccess();
+        }
       })
       .catch(() => {
         globalThis.__DBG = { ...(globalThis.__DBG || {}), restore: 'error' };
@@ -142,19 +209,46 @@ function Root() {
   if (phase === 'login') {
     return (
       <View style={s.fill}>
-        <LoginScreen onLoggedIn={(who) => { setAccount(who || ''); if (who) AsyncStorage.setItem('caixin_account', who).catch(() => {}); setPhase('ready'); }} />
+        <LoginScreen
+          onLoggedIn={(who) => {
+            setAccount(who || '');
+            if (who) AsyncStorage.setItem('caixin_account', who).catch(() => {});
+            setPhase('ready');
+            checkAccess();
+          }}
+        />
       </View>
+    );
+  }
+
+  if (access === 'checking') {
+    return (
+      <View style={s.boot}>
+        <ActivityIndicator color={theme.brand} />
+      </View>
+    );
+  }
+
+  if (access !== 'ok') {
+    return (
+      <AccessBlockedScreen
+        message={accessMsg}
+        onRetry={checkAccess}
+        onKick={accessKick ? kickDevices : null}
+        onLogout={handleLogout}
+      />
     );
   }
 
   return (
     <AuthContext.Provider value={{ onUnauthorized }}>
       <View style={s.fill}>
-        <AppNavigator source={source} account={account} onOpenPanel={() => setPanelOpen(true)} />
+        <AppNavigator source={source} account={account} me={me} onOpenPanel={() => setPanelOpen(true)} />
         <SourcePanel
           visible={panelOpen}
           current={source}
           account={account}
+          me={me}
           onSelect={selectSource}
           onClose={() => setPanelOpen(false)}
           onLogout={handleLogout}
@@ -194,4 +288,17 @@ export default function App() {
 const s = StyleSheet.create({
   boot: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   fill: { flex: 1 },
+  blocked: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32 },
+  blockedTitle: { fontSize: 20, fontWeight: '800', marginBottom: 12 },
+  blockedMsg: { fontSize: 14.5, lineHeight: 22, textAlign: 'center', marginBottom: 24 },
+  blockedBtn: {
+    paddingHorizontal: 26,
+    paddingVertical: 12,
+    borderRadius: 12,
+    marginTop: 10,
+    minWidth: 180,
+    alignItems: 'center',
+  },
+  blockedBtnText: { color: '#fff', fontWeight: '700', fontSize: 15 },
+  blockedLogout: { fontSize: 13 },
 });
