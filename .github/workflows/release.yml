@@ -30,6 +30,9 @@ jobs:
       - name: 安装依赖
         run: npm ci --legacy-peer-deps --no-audit --no-fund
 
+      - name: 预检（语法 / hooks import / 本地模块）
+        run: node scripts/preflight.js
+
       - name: 提升 versionCode
         run: node scripts/bump-version.js
 
