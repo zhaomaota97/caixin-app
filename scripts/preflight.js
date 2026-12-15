@@ -64,9 +64,9 @@ for (const file of files) {
     }
   }
 
-  // 3) JSX 但没 import React / jsx runtime
-  if (/<[A-Za-z][^>]*>/.test(src) && !/from\s*['"]react['"]/.test(src) && !/from\s*['"]react\/jsx-runtime['"]/.test(src)) {
-    fail(file, '有 JSX 但没有 import React');
+  // 3) 用了 React.xxx 但没有 import React（babel 自动 runtime 下，纯 JSX 不 import React 是合法的）
+  if (/\bReact\./.test(src) && !/from\s*['"]react['"]/.test(src)) {
+    fail(file, '使用了 React.xxx 但没有 import React');
   }
 
   // 4) 本地模块存在性
