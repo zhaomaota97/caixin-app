@@ -32,6 +32,9 @@ const files = execSync('git ls-files "*.js"', { cwd: root })
   .map((f) => f.trim())
   .filter((f) => f && !f.startsWith('node_modules/') && !f.startsWith('android/') && !f.startsWith('ios/'));
 
+// 只对 App 运行时代码做 hooks/React 检查；scripts、测试、配置文件不是打包进 App 的
+const isAppCode = (f) => !f.startsWith('scripts/') && !f.startsWith('__tests__/') && !f.endsWith('.config.js');
+
 let problems = 0;
 const fail = (file, msg) => {
   problems += 1;
@@ -54,6 +57,8 @@ for (const file of files) {
     fail(file, `语法错误 → ${e.message}`);
     continue;
   }
+
+  if (!isAppCode(file)) continue;
 
   // 2) hooks import
   const reactImports = [...src.matchAll(/import\s+(?:React\s*,\s*)?\{([^}]*)\}\s*from\s*['"]react['"]/g)];
