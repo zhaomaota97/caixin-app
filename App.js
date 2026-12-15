@@ -294,6 +294,7 @@ function Root() {
           onSelect={selectSource}
           onClose={() => setPanelOpen(false)}
           onLogout={handleLogout}
+          onRedeemed={checkAccess}
         />
       </View>
     </AuthContext.Provider>
