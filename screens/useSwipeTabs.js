@@ -15,7 +15,8 @@ export function useSwipeTabs({ tabs, current, onChange }) {
     () =>
       PanResponder.create({
         onMoveShouldSetPanResponder: (_, g) =>
-          Math.abs(g.dx) > 18 && Math.abs(g.dx) > Math.abs(g.dy) * 1.6,
+          // 阈值放大 + 要求明显更水平：避免手指轻微滑动时把手势从列表项的点击里抢走
+          Math.abs(g.dx) > 28 && Math.abs(g.dx) > Math.abs(g.dy) * 2.2,
         onPanResponderTerminationRequest: () => true,
         onPanResponderRelease: (_, g) => {
           const { tabs: list, current: cur, onChange: fire } = stateRef.current;

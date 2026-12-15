@@ -14,6 +14,7 @@ export default function ArticleScreen({ route, navigation }) {
   const s = useMemo(() => makeStyles(theme), [theme]);
   
   const [articleData, setArticleData] = useState(null);
+  const [loadState, setLoadState] = useState('loading'); // loading | ok | error
   const webViewRef = useRef(null);
 
   const [isSearching, setIsSearching] = useState(false);
@@ -39,7 +40,9 @@ export default function ArticleScreen({ route, navigation }) {
   }, [navigation, theme, isSearching]);
 
   useEffect(() => {
+    let cancelled = false;
     async function fetchContent() {
+      setLoadState('loading');
       // 🌟 1. 先尝试从缓存读取并渲染
       const cacheKey = `article_data_${isNews ? `news_${newsId}` : articleId}`;
       let hasRenderedCache = false;
@@ -48,6 +51,7 @@ export default function ArticleScreen({ route, navigation }) {
         if (cachedStr) {
           setArticleData(JSON.parse(cachedStr));
           hasRenderedCache = true;
+          if (!cancelled) setLoadState('ok');
         }
       } catch (e) {}
 
@@ -58,18 +62,22 @@ export default function ArticleScreen({ route, navigation }) {
       } catch (e) {
         console.warn('[article]', e.message);
       }
+      if (cancelled) return;
 
       if (data) {
         setArticleData(data);
+        setLoadState('ok');
         // 🌟 3. 请求回来的完整数据异步写入缓存
         try {
           await AsyncStorage.setItem(cacheKey, JSON.stringify(data));
         } catch (e) {}
       } else if (!hasRenderedCache) {
         console.warn('Fetch article failed and no cache');
+        setLoadState('error');
       }
     }
     fetchContent();
+    return () => { cancelled = true; };
   }, [articleId, newsId]);
 
   // 🌟 优化 2：使用 useCallback 防止重复创建函数
@@ -473,6 +481,55 @@ export default function ArticleScreen({ route, navigation }) {
 </html>`;
   }, [articleData, theme]);
 
+  // 加载中
+  if (loadState === 'loading' && !articleData) {
+    return <ActivityIndicator size="large" color={theme.brand} style={{ flex: 1, backgroundColor: theme.bg }} />;
+  }
+
+  // 拉取失败（无缓存）：给重试入口，别让用户对着转圈
+  if (loadState === 'error' && !articleData) {
+    return (
+      <View style={[s.emptyWrap, { backgroundColor: theme.bg }]}>
+        <Text style={[s.emptyTitle, { color: theme.text }]}>正文加载失败</Text>
+        <Text style={[s.emptyDesc, { color: theme.subText }]}>网络异常或该条内容已失效，可以重试一次。</Text>
+        <TouchableOpacity
+          style={[s.emptyBtn, { backgroundColor: theme.brand }]}
+          onPress={() => navigation.replace(isNews ? 'Article' : 'Article', route.params)}
+        >
+          <Text style={s.emptyBtnText}>重试</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  // 有数据但没有正文（老新闻还没补全文 / 只有摘要）
+  const hasBody = !!(articleData && articleData.content_html && String(articleData.content_html).trim());
+  if (articleData && !hasBody) {
+    return (
+      <View style={[s.emptyWrap, { backgroundColor: theme.bg }]}>
+        <Text style={[s.emptyTitle, { color: theme.text }]} numberOfLines={3}>
+          {articleData.title || '暂无正文'}
+        </Text>
+        {articleData.summary ? (
+          <Text style={[s.emptyDesc, { color: theme.subText }]} numberOfLines={6}>
+            {articleData.summary}
+          </Text>
+        ) : null}
+        <Text style={[s.emptyHint, { color: theme.mutedText }]}>
+          这篇暂无全文（后台会在最近一次抓取中补齐）
+        </Text>
+        {articleData.url ? (
+          <TouchableOpacity
+            style={[s.emptyBtn, { backgroundColor: theme.brand }]}
+            onPress={() => Linking.openURL(articleData.url).catch(() => {})}
+          >
+            <Text style={s.emptyBtnText}>查看原文</Text>
+          </TouchableOpacity>
+        ) : null}
+      </View>
+    );
+  }
+
   if (!html) return <ActivityIndicator size="large" color={theme.brand} style={{ flex: 1, backgroundColor: theme.bg }} />;
 
   return (
@@ -537,6 +594,22 @@ function makeStyles(theme) {
       shadowOpacity: 0.05,
       shadowRadius: 4,
     },
+    emptyWrap: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: 32,
+    },
+    emptyTitle: { fontSize: 20, fontWeight: '800', lineHeight: 30, textAlign: 'center', marginBottom: 12 },
+    emptyDesc: { fontSize: 15, lineHeight: 24, textAlign: 'center', marginBottom: 14 },
+    emptyHint: { fontSize: 12.5, textAlign: 'center', marginBottom: 20 },
+    emptyBtn: {
+      paddingHorizontal: 28,
+      paddingVertical: 12,
+      borderRadius: 12,
+      marginTop: 6,
+    },
+    emptyBtnText: { color: '#fff', fontWeight: '700', fontSize: 15 },
     searchInput: {
       flex: 1,
       fontSize: 16,

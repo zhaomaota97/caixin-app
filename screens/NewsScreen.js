@@ -118,6 +118,11 @@ const NewsRow = React.memo(({ item, onPress, s, theme, keyword }) => (
             </Text>
           </View>
         ) : null}
+        {item.has_body === false ? (
+          <View style={s.pendingChip}>
+            <Text style={s.pendingChipText}>待补全文</Text>
+          </View>
+        ) : null}
         {item.author ? (
           <Text style={s.author} numberOfLines={1}>
             {item.author}
@@ -611,7 +616,15 @@ function makeStyles(theme, layout) {
     metaRow: { flexDirection: 'row', alignItems: 'center', marginTop: 8 },
     chip: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 4, marginRight: 8 },
     chipText: { fontSize: 11 * fs, fontWeight: '700' },
-    author: { flex: 1, fontSize: 11.5 * fs, color: theme.mutedText },
+    pendingChip: {
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 4,
+    backgroundColor: 'rgba(150,150,150,0.18)',
+    marginRight: 6,
+  },
+  pendingChipText: { fontSize: 10.5, color: '#8a8a8a' },
+  author: { flex: 1, fontSize: 11.5 * fs, color: theme.mutedText },
     thumb: { width: 96, height: 72, borderRadius: 6, backgroundColor: theme.sectionBg },
     empty: { alignItems: 'center', paddingTop: 90, paddingHorizontal: 24 },
     emptyTitle: { fontSize: 15.5 * fs, fontWeight: '700', color: theme.text },
