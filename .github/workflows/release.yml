@@ -219,10 +219,13 @@ jobs:
               'accept': 'multipart/mixed,application/expo+json,application/json',
           })
           raw = urllib.request.urlopen(req, timeout=30).read().decode('utf-8', 'replace')
-          m = re.search(r'\{"id".*?\}\s*$', raw, re.S)
-          if not m:
+          start, end = raw.find('{'), raw.rfind('}')
+          if start < 0 or end <= start:
               print('::error::manifest 不是 multipart/JSON 格式'); sys.exit(1)
-          man = json.loads(m.group(0))
+          try:
+              man = json.loads(raw[start:end + 1])
+          except Exception as exc:
+              print('::error::manifest JSON 解析失败: %s' % exc); sys.exit(1)
           print('manifest id=%s runtimeVersion=%s' % (man['id'], man['runtimeVersion']))
           assert man['runtimeVersion'] == '1', 'runtimeVersion 不是 1'
 
