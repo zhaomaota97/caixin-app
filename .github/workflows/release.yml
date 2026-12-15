@@ -205,12 +205,51 @@ jobs:
       - name: 校验线上更新清单
         run: |
           sleep 3
-          code=$(curl -s -o /tmp/manifest.json -w '%{http_code}' \
-            -H 'expo-platform: android' -H 'expo-runtime-version: 1.0.0' \
-            -H 'expo-protocol-version: 1' https://updates.focus.beer/manifest)
-          echo "manifest HTTP $code"
-          head -c 400 /tmp/manifest.json; echo
-          [ "$code" = "200" ] || { echo "::error::更新清单不可用"; exit 1; }
+          # 必须用 App 真实请求的地址 + 真实 runtimeVersion（1）；解析 multipart 后
+          # 逐个校验 launchAsset / assets 真的能下载（曾经 CDN_BASE 丢了导致下载到 715B 占位 → 冷启动白屏）
+          python3 - <<'PY'
+          import json, re, subprocess, sys, urllib.request
+
+          url = 'https://caixin.focus.beer/updates'
+          req = urllib.request.Request(url, headers={
+              'expo-platform': 'android',
+              'expo-runtime-version': '1',
+              'expo-protocol-version': '1',
+              'expo-api-version': '1',
+              'accept': 'multipart/mixed,application/expo+json,application/json',
+          })
+          raw = urllib.request.urlopen(req, timeout=30).read().decode('utf-8', 'replace')
+          m = re.search(r'\{"id".*?\}\s*$', raw, re.S)
+          if not m:
+              print('::error::manifest 不是 multipart/JSON 格式'); sys.exit(1)
+          man = json.loads(m.group(0))
+          print('manifest id=%s runtimeVersion=%s' % (man['id'], man['runtimeVersion']))
+          assert man['runtimeVersion'] == '1', 'runtimeVersion 不是 1'
+
+          def probe(u):
+              out = subprocess.run(['curl','-s','-o','/dev/null','-w','%{http_code} %{size_download}','--max-time','60',u],
+                                   capture_output=True, text=True).stdout.split()
+              return out[0], int(out[1]) if len(out) > 1 and out[1].isdigit() else -1
+
+          bad = []
+          la = man['launchAsset']['url']
+          code, size = probe(la)
+          print('launchAsset %s -> %s %sB' % (la, code, size))
+          if code != '200' or size < 500_000:
+              bad.append(('launchAsset', la, code, size))
+          if 'cdn.focus.beer' not in la:
+              print('::warning::launchAsset 不在 CDN 上（检查 focus-updates 的 CDN_BASE）')
+          for a in man.get('assets', []):
+              code, size = probe(a['url'])
+              if code != '200' or size <= 0:
+                  bad.append((a['key'], a['url'], code, size))
+          print('assets 校验：%d 个，异常 %d' % (len(man.get('assets', [])), len(bad)))
+          if bad:
+              for b in bad[:5]:
+                  print('::error::资源不可用 %s' % (b,))
+              sys.exit(1)
+          print('✅ OTA 清单与资源全部可下载')
+          PY
 
       - uses: actions/upload-artifact@v4
         with:

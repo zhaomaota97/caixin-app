@@ -6,6 +6,7 @@ import {
 import { Image as ExpoImage } from 'expo-image';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { listIssues, searchArticles } from '../api';
+import { useSwipeTabs } from './useSwipeTabs';
 import { useTheme } from '../ThemeContext';
 import { useResponsive, centeredContent } from '../responsive';
 
@@ -318,8 +319,11 @@ export default function HomeScreen({ navigation }) {
 
   const themeList = Object.values(THEMES);
 
+  // 左右滑动切换年份 tab
+  const swipeHandlers = useSwipeTabs({ tabs: YEARS, current: yearFilter, onChange: setYearFilter });
+
   return (
-    <View style={s.root}>
+    <View style={s.root} {...swipeHandlers}>
       <View style={s.searchWrap}>
         <TextInput
           style={s.searchInput}

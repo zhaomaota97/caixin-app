@@ -15,6 +15,7 @@ import {
 import { Image as ExpoImage } from 'expo-image';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { listNews, listNewsChannels } from '../api';
+import { useSwipeTabs } from './useSwipeTabs';
 import { useTheme } from '../ThemeContext';
 import { useResponsive, centeredContent } from '../responsive';
 
@@ -349,8 +350,11 @@ export default function NewsScreen({ navigation }) {
 
   const themeList = Object.values(THEMES);
 
+  // 左右滑动切换频道 tab
+  const swipeHandlers = useSwipeTabs({ tabs: channels, current: channel, onChange: setChannel });
+
   return (
-    <View style={s.root}>
+    <View style={s.root} {...swipeHandlers}>
       {/* 搜索框（与周刊页同款） */}
       <View style={s.searchWrap}>
         <TextInput

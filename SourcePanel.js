@@ -133,7 +133,9 @@ export default function SourcePanel({ visible, current, onSelect, onClose, onLog
 
         <View style={[s.panel, { backgroundColor: theme.bg, borderRightColor: theme.border }]}>
           <View style={[s.header, { borderBottomColor: theme.border }]}>
-            <Image source={require('./assets/icon.png')} style={s.logoImg} />
+            <View style={[s.mark, { backgroundColor: theme.brand }]}>
+              <Text style={s.markText}>财</Text>
+            </View>
             <View style={{ flex: 1 }}>
               <Text style={[s.brand, { color: theme.text }]}>看财新</Text>
               {account ? (
