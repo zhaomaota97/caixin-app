@@ -12,10 +12,13 @@
 </p>
 
 <p align="center">
-  <img alt="lang" src="https://img.shields.io/badge/React%20Native-0.81-61dafb?logo=react&logoColor=white" />
-  <img alt="license" src="https://img.shields.io/badge/license-%E4%BB%85%E4%BE%9B%E5%AD%A6%E4%B9%A0%E7%A0%94%E7%A9%B6-lightgrey" />
-  <img alt="deploy" src="https://img.shields.io/badge/deploy-GitHub%20Actions%20%2B%20Gradle-informational" />
-  <img alt="ecosystem" src="https://img.shields.io/badge/eco-Focus%20Suite-6f42c1" />
+  <a href="https://github.com/zhaomaota97/caixin-app/actions/workflows/release.yml"><img alt="ci" src="https://github.com/zhaomaota97/caixin-app/actions/workflows/release.yml/badge.svg?branch=master" /></a>
+  <a href="https://github.com/zhaomaota97/caixin-app/commits/master"><img alt="last commit" src="https://img.shields.io/github/last-commit/zhaomaota97/caixin-app?color=3da639" /></a>
+  <img alt="stack" src="https://img.shields.io/badge/stack-React%20Native-1f3a5f" />
+  <img alt="license" src="https://img.shields.io/badge/license-MIT-3da639" />
+  <img alt="deploy" src="https://img.shields.io/badge/deploy-Gradle%20%2B%20OTA-2496ed" />
+  <a href="https://github.com/zhaomaota97/focus-infra/blob/main/docs/ECOSYSTEM.md"><img alt="ecosystem" src="https://img.shields.io/badge/eco-Focus%20Suite-6f42c1" /></a>
+  <a href="https://github.com/zhaomaota97/caixin-app/stargazers"><img alt="stars" src="https://img.shields.io/github/stars/zhaomaota97/caixin-app?style=social" /></a>
 </p>
 
 > **本仓库是 [Focus 生态](https://github.com/zhaomaota97/focus-infra/blob/main/docs/ECOSYSTEM.md) 的一部分**：
@@ -51,6 +54,17 @@
 「OTA 诊断」面板打印 `runtimeVersion` / `updateId` / JS 直连 manifest 结果 / 原生日志；
 `ErrorBoundary` + `ErrorUtils` 把致命 JS 异常变成可截图弹窗；CI 前跑 `scripts/preflight.js`
 拦住「语法错误 / hooks 未 import / 本地模块缺失」这类启动即崩的问题。
+
+---
+
+## 🖼 界面预览
+
+> 真实截图（从线上环境抓取，非示意稿）。
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/zhaomaota97/focus-infra/main/docs/assets/shots/shot-focus-website-download.png" alt="官方下载页（安装包入口）" width="100%" />
+</p>
+<p align="center"><sub>官方下载页（安装包入口）</sub></p>
 
 ---
 
