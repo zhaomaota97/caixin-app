@@ -168,6 +168,17 @@ function Root() {
         setAccess('blocked');
       }
     } catch (e) {
+      // 401 = 没登录 / 会话失效：直接清本地会话回登录页，不能显示「激活码」界面
+      if (e?.status === 401) {
+        try {
+          await signOut();
+        } catch {}
+        setMe(null);
+        setAccess('ok');
+        setPhase('login');
+        setAccount('');
+        return;
+      }
       const msg = String(e?.message || e);
       setAccessMsg(msg);
       setAccessKick(/设备/.test(msg));
