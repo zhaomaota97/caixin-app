@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, Modal, Pressable, StyleSheet, ScrollView, Alert, TextInput } from 'react-native';
 import * as Updates from 'expo-updates';
 import { useTheme } from './ThemeContext';
