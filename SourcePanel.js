@@ -1,8 +1,9 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, Modal, Pressable, StyleSheet, ScrollView, Alert } from 'react-native';
+import { View, Text, TouchableOpacity, Modal, Pressable, StyleSheet, ScrollView, Alert, TextInput } from 'react-native';
 import * as Updates from 'expo-updates';
 import { useTheme } from './ThemeContext';
 import { SOURCES } from './sources';
+import { redeemCode } from './api';
 
 const APP_VERSION = require('./app.json').expo.version;
 
@@ -11,8 +12,28 @@ const APP_VERSION = require('./app.json').expo.version;
  *  - 切换信息源（看财新 / 财新新闻）
  *  - 退出登录
  */
-export default function SourcePanel({ visible, current, onSelect, onClose, onLogout, account, me }) {
+export default function SourcePanel({ visible, current, onSelect, onClose, onLogout, account, me, onRedeemed }) {
   const { theme } = useTheme();
+  const [redeemOpen, setRedeemOpen] = useState(false);
+  const [redeemInput, setRedeemInput] = useState('');
+  const [redeemBusy, setRedeemBusy] = useState(false);
+
+  const doRedeem = async () => {
+    if (!redeemInput.trim() || redeemBusy) return;
+    setRedeemBusy(true);
+    try {
+      const res = await redeemCode(redeemInput.trim());
+      const until = res?.validUntil ? String(res.validUntil).slice(0, 10) : '';
+      setRedeemInput('');
+      setRedeemOpen(false);
+      onRedeemed && (await onRedeemed());
+      Alert.alert('兑换成功', until ? `有效期至 ${until}` : '已开通');
+    } catch (e) {
+      Alert.alert('兑换失败', String(e?.message || e));
+    } finally {
+      setRedeemBusy(false);
+    }
+  };
 
   const otaLabel = (() => {
     try {
@@ -117,6 +138,36 @@ export default function SourcePanel({ visible, current, onSelect, onClose, onLog
               </Text>
             ) : null}
 
+            <TouchableOpacity
+              onPress={() => setRedeemOpen((v) => !v)}
+              activeOpacity={0.7}
+              style={{ paddingVertical: 8 }}
+            >
+              <Text style={[s.version, { color: theme.mutedText, textDecorationLine: 'underline' }]}>
+                兑换激活码
+              </Text>
+            </TouchableOpacity>
+            {redeemOpen ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+                <TextInput
+                  style={[s.redeemInput, { color: theme.text, borderColor: theme.border }]}
+                  value={redeemInput}
+                  onChangeText={setRedeemInput}
+                  placeholder="激活码"
+                  placeholderTextColor={theme.mutedText}
+                  autoCapitalize="characters"
+                  autoCorrect={false}
+                />
+                <TouchableOpacity
+                  onPress={doRedeem}
+                  disabled={redeemBusy || !redeemInput.trim()}
+                  style={[s.redeemBtn, { backgroundColor: theme.brand, opacity: redeemBusy || !redeemInput.trim() ? 0.5 : 1 }]}
+                >
+                  <Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>兑换</Text>
+                </TouchableOpacity>
+              </View>
+            ) : null}
+
             <TouchableOpacity onPress={onLogout} activeOpacity={0.7} style={{ paddingVertical: 10, marginTop: 4 }}>
               <Text style={[s.logoutText, { color: theme.brand }]}>退出登录</Text>
             </TouchableOpacity>
@@ -166,6 +217,8 @@ const s = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   footerAction: { fontSize: 14.5, fontWeight: '700' },
+  redeemInput: { flex: 1, paddingHorizontal: 10, paddingVertical: 8, borderWidth: 1, borderRadius: 8, fontSize: 13, letterSpacing: 1 },
+  redeemBtn: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 8 },
   version: { fontSize: 11.5, marginTop: 2 },
   logoutText: { fontSize: 15, fontWeight: '700' },
 });

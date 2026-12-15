@@ -199,3 +199,27 @@ export async function clearMyOtherDevices() {
   if (!res.ok) throw new ApiError(`接口错误 ${res.status}`, res.status);
   return res.json();
 }
+
+// ── 激活码兑换（自己拿着码开通）──
+export async function redeemCode(code) {
+  const token = await currentAccessToken();
+  if (!token) throw new ApiError('需要登录', 401);
+  const dev = await deviceHeaders();
+  const res = await fetch(`${API_BASE}/api/me/redeem`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+      ...dev,
+    },
+    body: JSON.stringify({ code }),
+  });
+  let body = null;
+  try {
+    body = await res.json();
+  } catch {
+    body = null;
+  }
+  if (!res.ok) throw new ApiError(body?.detail || `兑换失败（${res.status}）`, res.status);
+  return body;
+}

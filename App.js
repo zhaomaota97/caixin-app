@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback, createContext } from 'react';
-import { StatusBar, View, ActivityIndicator, StyleSheet, Text, TouchableOpacity } from 'react-native';
+import { StatusBar, View, ActivityIndicator, StyleSheet, Text, TextInput, TouchableOpacity } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import * as Updates from 'expo-updates';
@@ -14,7 +14,7 @@ import NewsScreen from './screens/NewsScreen';
 import SourcePanel from './SourcePanel';
 import { SOURCES, sourceName } from './sources';
 import { restoreSession, signOut } from './auth';
-import { getMe, clearMyOtherDevices } from './api';
+import { getMe, clearMyOtherDevices, redeemCode } from './api';
 
 const Stack = createNativeStackNavigator();
 
@@ -72,10 +72,52 @@ function AppNavigator({ source, account, onOpenPanel }) {
 /** 白名单 / 有效期 / 设备数被拦时的界面（只作用于看财新） */
 function AccessBlockedScreen({ message, onRetry, onKick, onLogout }) {
   const { theme } = useTheme();
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [tip, setTip] = useState('');
+
+  const submit = async () => {
+    if (!code.trim() || busy) return;
+    setBusy(true);
+    setTip('');
+    try {
+      const res = await redeemCode(code.trim());
+      const until = res?.validUntil ? String(res.validUntil).slice(0, 10) : '';
+      setTip(until ? `兑换成功，有效期至 ${until}` : '兑换成功');
+      setCode('');
+      await onRetry();
+    } catch (e) {
+      setTip(String(e?.message || e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <View style={[s.blocked, { backgroundColor: theme.bg }]}>
       <Text style={[s.blockedTitle, { color: theme.text }]}>暂时无法进入</Text>
       <Text style={[s.blockedMsg, { color: theme.subText }]}>{message}</Text>
+
+      <View style={[s.redeemBox, { borderColor: theme.border }]}>
+        <TextInput
+          style={[s.redeemInput, { color: theme.text, borderColor: theme.border }]}
+          value={code}
+          onChangeText={setCode}
+          placeholder="输入激活码"
+          placeholderTextColor={theme.mutedText}
+          autoCapitalize="characters"
+          autoCorrect={false}
+        />
+        <TouchableOpacity
+          style={[s.blockedBtn, { backgroundColor: theme.brand, marginTop: 0 }]}
+          onPress={submit}
+          disabled={busy || !code.trim()}
+        >
+          <Text style={s.blockedBtnText}>{busy ? '兑换中…' : '兑换'}</Text>
+        </TouchableOpacity>
+      </View>
+      {tip ? <Text style={[s.redeemTip, { color: theme.subText }]}>{tip}</Text> : null}
+
       {onKick ? (
         <TouchableOpacity style={[s.blockedBtn, { backgroundColor: theme.brand }]} onPress={onKick}>
           <Text style={s.blockedBtnText}>踢掉其它设备</Text>
@@ -301,4 +343,15 @@ const s = StyleSheet.create({
   },
   blockedBtnText: { color: '#fff', fontWeight: '700', fontSize: 15 },
   blockedLogout: { fontSize: 13 },
+  redeemBox: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 14 },
+  redeemInput: {
+    flex: 1,
+    minWidth: 170,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderRadius: 10,
+    letterSpacing: 1,
+  },
+  redeemTip: { fontSize: 13, marginBottom: 10 },
 });
