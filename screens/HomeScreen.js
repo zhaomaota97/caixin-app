@@ -141,8 +141,10 @@ export default function HomeScreen({ navigation }) {
   }, [navigation]);
 
   const fetchIssues = useCallback(async (pageIndex, year) => {
-    if (isLoadingRef.current) return;
+    // 翻页时防重；切年份（pageIndex=0）必须能打断在飞请求
+    if (isLoadingRef.current && pageIndex !== 0) return;
     isLoadingRef.current = true;
+    const reqId = ++fetchRequestIdRef.current;
     setLoading(true);
     let data = null;
     try {
@@ -150,6 +152,8 @@ export default function HomeScreen({ navigation }) {
     } catch (e) {
       console.warn('[issues]', e.message);
     }
+    // 期间用户切了年份/下拉刷新：丢弃这次结果，别用旧数据覆盖新列表
+    if (reqId !== fetchRequestIdRef.current) return null;
     if (data) {
       setIssues(prev => pageIndex === 0 ? data : [...prev, ...data]);
       setHasMore(data.length === PAGE_SIZE);

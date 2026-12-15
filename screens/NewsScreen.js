@@ -169,6 +169,7 @@ export default function NewsScreen({ navigation }) {
   const loadingRef = useRef(false);
   const requestIdRef = useRef(0);
   const channelRef = useRef(ALL);
+  const newsListRef = useRef(null);
 
   // 主题切换按钮放到导航栏右上角（与周刊页一致）
   useEffect(() => {
@@ -228,7 +229,8 @@ export default function NewsScreen({ navigation }) {
 
   const load = useCallback(async ({ reset = false } = {}) => {
     const ch = channelRef.current;
-    if (loadingRef.current) return;
+    // 切频道（reset）必须打断在飞请求；只有翻页才受 loading 锁保护
+    if (loadingRef.current && !reset) return;
     loadingRef.current = true;
     const requestId = ++requestIdRef.current;
     if (reset) {
@@ -263,6 +265,9 @@ export default function NewsScreen({ navigation }) {
   useEffect(() => {
     setItems([]);
     load({ reset: true });
+    if (newsListRef && newsListRef.current) {
+      newsListRef.current.scrollToOffset({ offset: 0, animated: false });
+    }
   }, [load, channel]);
 
   const onRefresh = useCallback(() => {
@@ -351,7 +356,9 @@ export default function NewsScreen({ navigation }) {
   const themeList = Object.values(THEMES);
 
   // 左右滑动切换频道 tab
-  const swipeHandlers = useSwipeTabs({ tabs: channels, current: channel, onChange: setChannel });
+  // 注意：必须走 onSelectChannel —— 它会同步 channelRef，load() 读的是 channelRef；
+  // 直接 setChannel 的话 tab 会变但列表仍按旧频道请求（滑动切换不刷新数据的 bug 就出在这）
+  const swipeHandlers = useSwipeTabs({ tabs: channels, current: channel, onChange: onSelectChannel });
 
   return (
     <View style={s.root} {...swipeHandlers}>
@@ -464,6 +471,7 @@ export default function NewsScreen({ navigation }) {
             />
           ) : (
             <FlatList
+              ref={newsListRef}
               data={rows}
               keyExtractor={(row) => row.key}
               contentContainerStyle={centeredContent(layout, s.listContent)}
