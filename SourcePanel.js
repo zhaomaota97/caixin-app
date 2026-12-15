@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, Modal, Pressable, StyleSheet, ScrollView, Alert, TextInput } from 'react-native';
+import { View, Text, TouchableOpacity, Modal, Pressable, StyleSheet, ScrollView, Alert, TextInput, Image, ActivityIndicator, Platform } from 'react-native';
 import * as Updates from 'expo-updates';
 import { useTheme } from './ThemeContext';
 import { SOURCES } from './sources';
@@ -14,6 +14,9 @@ const APP_VERSION = require('./app.json').expo.version;
  */
 export default function SourcePanel({ visible, current, onSelect, onClose, onLogout, account, me, onRedeemed }) {
   const { theme } = useTheme();
+  const [diagnosing, setDiagnosing] = useState(false);
+  const [diagText, setDiagText] = useState('');
+  const [diagOpen, setDiagOpen] = useState(false);
   const [redeemOpen, setRedeemOpen] = useState(false);
   const [redeemInput, setRedeemInput] = useState('');
   const [redeemBusy, setRedeemBusy] = useState(false);
@@ -35,15 +38,60 @@ export default function SourcePanel({ visible, current, onSelect, onClose, onLog
     }
   };
 
-  const otaLabel = (() => {
+  const runDiagnose = async () => {
+    setDiagnosing(true);
     try {
-      if (!Updates.isEnabled) return 'OTA 未启用';
-      if (Updates.isEmbeddedLaunch) return '内置包';
-      return `OTA ${(Updates.updateId || '').slice(0, 8)}`;
-    } catch {
-      return 'OTA 状态未知';
+      const lines = [];
+      const safe = (fn, def = '?') => {
+        try {
+          const v = fn();
+          return v === undefined || v === null ? def : String(v);
+        } catch (e) {
+          return `err:${e?.message || e}`;
+        }
+      };
+      lines.push(`版本 v${APP_VERSION}`);
+      lines.push(`isEnabled: ${safe(() => Updates.isEnabled)}`);
+      lines.push(`isEmbeddedLaunch: ${safe(() => Updates.isEmbeddedLaunch)}`);
+      lines.push(`runtimeVersion: ${safe(() => Updates.runtimeVersion)}`);
+      lines.push(`channel: ${safe(() => Updates.channel)}`);
+      lines.push(`updateId: ${safe(() => Updates.updateId)}`);
+      lines.push(`createdAt: ${safe(() => Updates.createdAt)}`);
+      lines.push(`launchDuration: ${safe(() => Updates.launchDuration)}`);
+
+      // 1) JS 层直接打 manifest（区分网络问题 / 原生模块问题）
+      const url = 'https://caixin.focus.beer/updates/manifest';
+      const headers = {
+        'expo-platform': 'android',
+        'expo-runtime-version': safe(() => Updates.runtimeVersion, '1'),
+        'expo-protocol-version': '1',
+        accept: 'multipart/mixed,application/expo+json,application/json',
+      };
+      try {
+        const r = await fetch(url, { headers });
+        const ct = r.headers.get('content-type') || '';
+        const body = await r.text();
+        lines.push(`JS fetch: HTTP ${r.status} ${ct}`);
+        lines.push(`JS body: ${body.slice(0, 120).replace(/\s+/g, ' ')}`);
+      } catch (e) {
+        lines.push(`JS fetch 失败: ${e?.message || e}`);
+      }
+
+      // 2) 原生 OTA 日志
+      try {
+        const logs = await Updates.readLogEntriesAsync(24 * 60 * 60 * 1000);
+        const tail = (logs || []).slice(-12);
+        lines.push('--- native log ---');
+        tail.forEach((l) => lines.push(`${l.level || 'info'}: ${l.message || ''}`));
+      } catch (e) {
+        lines.push(`读取日志失败: ${e?.message || e}`);
+      }
+      setDiagText(lines.join('\n'));
+      setDiagOpen(true);
+    } finally {
+      setDiagnosing(false);
     }
-  })();
+  };
 
   const checkUpdate = async () => {
     try {
@@ -85,9 +133,7 @@ export default function SourcePanel({ visible, current, onSelect, onClose, onLog
 
         <View style={[s.panel, { backgroundColor: theme.bg, borderRightColor: theme.border }]}>
           <View style={[s.header, { borderBottomColor: theme.border }]}>
-            <View style={[s.mark, { backgroundColor: theme.brand }]}>
-              <Text style={s.markText}>财</Text>
-            </View>
+            <Image source={require('./assets/icon.png')} style={s.logoImg} />
             <View style={{ flex: 1 }}>
               <Text style={[s.brand, { color: theme.text }]}>看财新</Text>
               {account ? (
@@ -113,9 +159,6 @@ export default function SourcePanel({ visible, current, onSelect, onClose, onLog
                     <Text style={[s.rowTitle, { color: active ? theme.brand : theme.text }]}>
                       {item.name}
                     </Text>
-                    <Text style={[s.rowHint, { color: theme.subText }]} numberOfLines={1}>
-                      {item.hint}
-                    </Text>
                   </View>
                   {active ? <Text style={[s.check, { color: theme.brand }]}>✓</Text> : null}
                 </TouchableOpacity>
@@ -127,8 +170,13 @@ export default function SourcePanel({ visible, current, onSelect, onClose, onLog
             <TouchableOpacity onPress={checkUpdate} activeOpacity={0.7} style={{ paddingVertical: 10 }}>
               <Text style={[s.footerAction, { color: theme.text }]}>检查更新</Text>
             </TouchableOpacity>
+            <TouchableOpacity onPress={runDiagnose} activeOpacity={0.7} style={{ paddingVertical: 4 }}>
+              <Text style={[s.version, { color: theme.mutedText, textDecorationLine: 'underline' }]}>
+                {diagnosing ? '诊断中…' : 'OTA 诊断'}
+              </Text>
+            </TouchableOpacity>
             <Text style={[s.version, { color: theme.mutedText }]} numberOfLines={1}>
-              v{APP_VERSION} · {otaLabel}
+              v{APP_VERSION}
             </Text>
             {me && me.role !== 'admin' ? (
               <Text style={[s.version, { color: theme.mutedText }]} numberOfLines={1}>
@@ -174,6 +222,23 @@ export default function SourcePanel({ visible, current, onSelect, onClose, onLog
           </View>
         </View>
       </View>
+
+      {/* OTA 诊断：把原生状态 / JS 直连结果 / 原生日志一次列出来 */}
+      <Modal visible={diagOpen} transparent animationType="slide" onRequestClose={() => setDiagOpen(false)}>
+        <View style={[s.diagRoot, { backgroundColor: theme.bg }]}>
+          <View style={[s.diagHead, { borderBottomColor: theme.border }]}>
+            <Text style={[s.diagTitle, { color: theme.text }]}>OTA 诊断</Text>
+            <TouchableOpacity onPress={() => setDiagOpen(false)}>
+              <Text style={{ color: theme.brand, fontSize: 15, fontWeight: '700' }}>关闭</Text>
+            </TouchableOpacity>
+          </View>
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16 }}>
+            <Text style={{ color: theme.text, fontFamily: Platform.OS === 'android' ? 'monospace' : 'Menlo', fontSize: 12, lineHeight: 18 }}>
+              {diagText}
+            </Text>
+          </ScrollView>
+        </View>
+      </Modal>
     </Modal>
   );
 }
@@ -217,6 +282,18 @@ const s = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   footerAction: { fontSize: 14.5, fontWeight: '700' },
+  logoImg: { width: 40, height: 40, borderRadius: 9 },
+  diagRoot: { flex: 1 },
+  diagHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 18,
+    paddingTop: 52,
+    paddingBottom: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  diagTitle: { fontSize: 17, fontWeight: '800' },
   redeemInput: { flex: 1, paddingHorizontal: 10, paddingVertical: 8, borderWidth: 1, borderRadius: 8, fontSize: 13, letterSpacing: 1 },
   redeemBtn: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 8 },
   version: { fontSize: 11.5, marginTop: 2 },
